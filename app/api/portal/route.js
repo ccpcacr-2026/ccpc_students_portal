@@ -22,9 +22,38 @@ const LOGIN_PHONE_COLUMNS = ['phone_number', 'father_phone', 'mother_phone'];
 const GP_PROD_URL  = 'https://bluebird.grameenphone.com/alo-paas';
 const GP_STAGE_URL = 'https://bluebird.grameenphone.com/alo-paas-stage';
 
-// Google Sheet with teacher schedule data (legacy GAS project)
+// Google Sheet with teacher schedule data (legacy GAS project) — superseded
+// by teacher_staff.routine_slots (see get_class_routine/get_teacher_schedule
+// below) for the actual weekly routine; left in place, unused, only
+// get_class_routine/get_teacher_schedule still being migrated keep this
+// around as a fallback reference, never called by either action anymore.
 const ROUTINE_SHEET_ID = '11l3oc1mpbR8UerpDxCatzuhcBNqkbdNzWzOTiPPdKgk';
 const ROUTINE_GID = '842228375';
+
+// teacher_staff.routine_slots (ccpc-teachers' "Print Routines" publish step)
+// is the new source for both actions below. ROUTINE_SECTION_KEYS mirrors
+// ccpc-teachers' own ROUTINE_SECTIONS; WEEKDAY_NAMES/ROUTINE_SLOT_PERIOD_KEY
+// mirror its WEEKDAYS/PERIOD_LABELS (day_of_week is stored 0=Sunday..6=
+// Saturday; the 4th-period labels get the same "4th/Jr"/"4th/Sr" shortening
+// this file's own routine shape has always used).
+const ROUTINE_SECTION_KEYS = ['school', 'college', 'honours'];
+const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const ROUTINE_SLOT_PERIOD_KEY = { '4th/junior tiffin': '4th/Jr', '4th/senior tiffin': '4th/Sr' };
+
+// Resolves every distinct teacher_id referenced across a batch of
+// routine_slots rows to a real full_name in one query, for a readable
+// display string instead of the bare shortcode(s) stored on each slot.
+async function _resolveTeacherNames(slots) {
+  const ids = [...new Set(slots.flatMap(s => (s.teacher_ids || []).filter(Boolean)))];
+  if (!ids.length) return {};
+  const rows = await sb(
+    `users_profile?teacher_id=in.(${ids.map(id => encodeURIComponent(id)).join(',')})&select=teacher_id,full_name`,
+    'GET', null, { 'Accept-Profile': 'teacher_staff', 'Content-Profile': 'teacher_staff' }
+  );
+  const out = {};
+  (Array.isArray(rows) ? rows : []).forEach(r => { out[r.teacher_id] = r.full_name; });
+  return out;
+}
 
 // Helper: parse schedule CSV exported from the Google Sheet routine tab.
 // Format (from GAS code): range E2:M — col 0 = teacher name, cols 1..N = period cells ("class;subject")
@@ -2832,15 +2861,18 @@ export async function POST(req) {
     const { class_name, section, weekday } = payload;
     if (!class_name) return NextResponse.json({ result: 'error', message: 'class_name required.' });
     try {
-      const fetched = await _fetchRoutineRows(weekday);
-      if (fetched.error) return NextResponse.json({ result: 'error', message: fetched.error });
-      const det = _detectRoutineHeader(fetched.rows);
-      if (!det) return NextResponse.json({ result: 'error', message: 'Could not read the routine sheet header.' });
-      const dataRows = _filterByWeekday(det.dataRows, det.headers, weekday);
+      // Postgres-backed (teacher_staff.routine_slots), replacing the old
+      // live Google Sheet read — published once by an Admin/Cord via
+      // ccpc-teachers' "Print Routines" tool (Routine module), auto-matched
+      // to real teacher accounts by shortname. `routine_section` (school/
+      // college/honours) is a DIFFERENT axis from `section` above (which is
+      // this student's own class-section letter, e.g. "A") — defaults to
+      // 'school' since this portal doesn't currently send one.
+      const routineSection = ROUTINE_SECTION_KEYS.includes(payload.routine_section) ? payload.routine_section : 'school';
 
       // Build every accepted spelling of the student's class+section — the
-      // sheet mixes Roman numerals (VI, X), Arabic (6, 10) and English words
-      // (Six, Ten) across different grades, with or without a hyphen.
+      // routine mixes Roman numerals (VI, X), Arabic (6, 10) and English
+      // words (Six, Ten) across different grades, with or without a hyphen.
       const romanMap = { '1':'I','2':'II','3':'III','4':'IV','5':'V','6':'VI','7':'VII','8':'VIII','9':'IX','10':'X' };
       const englishMap = { '1':'one','2':'two','3':'three','4':'four','5':'five','6':'six','7':'seven','8':'eight','9':'nine','10':'ten' };
       const arabicMap = Object.fromEntries(Object.entries(romanMap).map(([k,v]) => [v,k]));
@@ -2858,70 +2890,69 @@ export async function POST(req) {
         });
       }
 
-      const shortNameMap = await getShortNameMap();
+      const targetWeekday = weekday || WEEKDAY_NAMES[new Date().getDay()];
+      const dayIdx = WEEKDAY_NAMES.findIndex(d => d.toLowerCase() === String(targetWeekday).toLowerCase());
+      const slotsRaw = await sb(
+        `routine_slots?section=eq.${encodeURIComponent(routineSection)}${dayIdx >= 0 ? `&day_of_week=eq.${dayIdx}` : ''}&select=*`,
+        'GET', null, { 'Accept-Profile': 'teacher_staff', 'Content-Profile': 'teacher_staff' }
+      );
+      const slots = (Array.isArray(slotsRaw) ? slotsRaw : []).filter(s => possibleKeys.has(clean(s.class_name)));
+
+      const teacherNameById = await _resolveTeacherNames(slots);
       const routine = { '1st': null, '2nd': null, '3rd': null, '4th/Jr': null, '4th/Sr': null, '5th': null, '6th': null, '7th': null };
-
-      for (const row of dataRows) {
-        const rowTeacher = String(row[det.nameCol] || '').trim();
-        if (!rowTeacher) continue;
-        for (let i = det.firstPeriodIdx; i < det.headers.length; i++) {
-          const cell = String(row[i] || '').trim();
-          if (!cell) continue;
-          const parts = _splitRoutineCell(cell);
-          if (!parts || !possibleKeys.has(clean(parts[0]))) continue;
-
-          const periodKey = _periodKeyFor(det.headers[i]);
-          if (!(periodKey in routine) || routine[periodKey]) continue; // first match wins
-
-          const { subject, originalShort } = _extractAdjustment((parts[1] || parts[0]).trim());
-          routine[periodKey] = {
-            subject,
-            teacher: shortNameMap.byShort[rowTeacher] || rowTeacher,
-            originalTeacher: originalShort ? (shortNameMap.byShort[originalShort] || originalShort) : (shortNameMap.byShort[rowTeacher] || rowTeacher),
-            isAdjusted: !!originalShort,
-          };
-        }
+      for (const slot of slots) {
+        const periodKey = ROUTINE_SLOT_PERIOD_KEY[slot.period_label] || slot.period_label;
+        if (!(periodKey in routine) || routine[periodKey]) continue; // first match wins
+        const display = (slot.teacher_shortnames || []).map((sn, i) => teacherNameById[(slot.teacher_ids || [])[i]] || sn).join('/');
+        // No daily-substitution layer in routine_slots (that's the separate,
+        // still-Sheets-backed Adjustment Board, intentionally untouched) —
+        // this is always the master weekly routine, never "adjusted".
+        routine[periodKey] = { subject: slot.subject || '', teacher: display, originalTeacher: display, isAdjusted: false };
       }
 
-      return NextResponse.json({ result: 'success', routine, meta: fetched.meta });
+      return NextResponse.json({ result: 'success', routine, meta: { source: 'routine_slots', weekday: targetWeekday } });
     } catch (e) {
       return NextResponse.json({ result: 'error', message: 'Routine lookup failed: ' + e.message });
     }
   }
 
   // ── Get Teacher Schedule (personal routine, shown from their profile) ──────
-  // Same dual-source model as get_class_routine: default = "Selected" (today,
-  // with adjustments; meta says which day it actually is), or `weekday` =
-  // "Classes" (that weekday's general schedule, every class this teacher has).
+  // Postgres-backed (teacher_staff.routine_slots), same migration as
+  // get_class_routine above — always the published master weekly schedule
+  // for the given/today weekday, no daily-substitution layer (that's the
+  // separate, still-Sheets-backed Adjustment Board).
   if (action === 'get_teacher_schedule') {
     const { name, weekday } = payload;
     if (!name) return NextResponse.json({ result: 'error', message: 'name required.' });
     try {
-      const shortNameMap = await getShortNameMap();
-      const shortcode = shortNameMap.byFull[name];
+      const routineSection = ROUTINE_SECTION_KEYS.includes(payload.routine_section) ? payload.routine_section : 'school';
+      const profRows = await sb(
+        `users_profile?full_name=eq.${encodeURIComponent(name)}&select=teacher_id`,
+        'GET', null, { 'Accept-Profile': 'teacher_staff', 'Content-Profile': 'teacher_staff' }
+      );
+      const teacherId = (Array.isArray(profRows) && profRows[0]) ? profRows[0].teacher_id : null;
 
-      const fetched = await _fetchRoutineRows(weekday);
-      if (fetched.error) return NextResponse.json({ result: 'error', message: fetched.error });
-      const det = _detectRoutineHeader(fetched.rows);
-      if (!det) return NextResponse.json({ result: 'error', message: 'Could not read the routine sheet header.' });
-      const dataRows = _filterByWeekday(det.dataRows, det.headers, weekday);
-
+      const targetWeekday = weekday || WEEKDAY_NAMES[new Date().getDay()];
+      const dayIdx = WEEKDAY_NAMES.findIndex(d => d.toLowerCase() === String(targetWeekday).toLowerCase());
       const schedule = [];
-      if (shortcode) {
-        const row = dataRows.find(r => String(r[det.nameCol] || '').trim() === shortcode);
-        if (row) {
-          for (let i = det.firstPeriodIdx; i < det.headers.length; i++) {
-            const cell = String(row[i] || '').trim();
-            if (!cell) continue;
-            const parts = _splitRoutineCell(cell);
-            if (!parts) continue;
-            const { subject } = _extractAdjustment((parts[1] || parts[0]).trim());
-            schedule.push({ period: _periodKeyFor(det.headers[i]), class: parts[0].trim(), subject });
-          }
-        }
+      if (teacherId) {
+        const slotsRaw = await sb(
+          `routine_slots?section=eq.${encodeURIComponent(routineSection)}${dayIdx >= 0 ? `&day_of_week=eq.${dayIdx}` : ''}&teacher_ids=cs.{${encodeURIComponent(teacherId)}}&select=*`,
+          'GET', null, { 'Accept-Profile': 'teacher_staff', 'Content-Profile': 'teacher_staff' }
+        );
+        (Array.isArray(slotsRaw) ? slotsRaw : []).forEach(slot => {
+          // This teacher's own subject out of a co-taught cell -- same
+          // 1-to-1-split-else-shared rule used everywhere else this data
+          // gets read per-teacher.
+          const idx = (slot.teacher_ids || []).indexOf(teacherId);
+          const subjParts = String(slot.subject || '').split('/').map(s => s.trim());
+          const oneToOne = subjParts.length === (slot.teacher_ids || []).length;
+          const subj = (oneToOne && idx >= 0) ? subjParts[idx] : (slot.subject || '');
+          schedule.push({ period: ROUTINE_SLOT_PERIOD_KEY[slot.period_label] || slot.period_label, class: slot.class_name, subject: subj });
+        });
       }
 
-      return NextResponse.json({ result: 'success', schedule, meta: fetched.meta, resolved: !!shortcode });
+      return NextResponse.json({ result: 'success', schedule, meta: { source: 'routine_slots', weekday: targetWeekday }, resolved: !!teacherId });
     } catch (e) {
       return NextResponse.json({ result: 'error', message: 'Schedule lookup failed: ' + e.message });
     }
