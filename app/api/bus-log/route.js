@@ -108,21 +108,54 @@ export async function GET(req) {
     if (!r.ok) return NextResponse.json({ error: `GP ${r.status}` }, { status: 502 });
     const items = Array.isArray(json?.data) ? json.data : [];
 
+    // A bus stopped at a light or stuck in a jam mid-trip is still ON that
+    // trip — it must keep getting (throttled) points, or (a) the route
+    // shows a straight-line jump across the stop instead of the bus truly
+    // sitting there, and (b) a long enough stop exceeds the frontend's own
+    // trip-boundary gap (ROUTE_TRIP_GAP_MINUTES=15 in bus-tracking.js),
+    // wrongly splitting one real trip into two. So "moving" alone isn't the
+    // right gate — a bus logged recently (i.e. mid-trip) keeps getting
+    // slow/periodic heartbeat points even at 0 km/h; a bus with NO recent
+    // point (i.e. not on a trip at all right now) logs nothing while
+    // stationary, which is what actually filters out parked/depot GPS
+    // jitter turning into fake trips.
+    const TRIP_GAP_MS = 15 * 60000;      // matches ROUTE_TRIP_GAP_MINUTES
+    const STOPPED_HEARTBEAT_MS = 60000;  // while stopped mid-trip, log at most once/minute
+
     let logged = 0;
     for (const d of items) {
       const lat = parseFloat(d.latitude || 0);
       const lng = parseFloat(d.longitude || 0);
       if (!lat && !lng) continue;
 
-      const lastRows = await sb(`bus_location_history?imei=eq.${encodeURIComponent(d.imei)}&order=recorded_at.desc&limit=1&select=lat,lng`);
+      // 2 km/h matches the Moving/Idle threshold this codebase already
+      // uses elsewhere (ccpc-teachers' live bus-list action and its own
+      // Route History "Waiting/Stopped (<=2 km/h)" bucket).
+      const speed = parseFloat(d.speed || 0);
+      const moving = speed > 2;
+
+      const lastRows = await sb(`bus_location_history?imei=eq.${encodeURIComponent(d.imei)}&order=recorded_at.desc&limit=1&select=lat,lng,recorded_at`);
       const last = (!lastRows?.error && lastRows[0]) ? lastRows[0] : null;
-      if (last) {
-        // equirectangular approximation in meters; 20 m gate filters GPS jitter while parked
-        const distM = 111320 * Math.sqrt(
-          Math.pow(lat - last.lat, 2) +
-          Math.pow((lng - last.lng) * Math.cos(lat * Math.PI / 180), 2)
-        );
-        if (distM <= 20) continue;
+      const lastAgeMs = last ? (Date.now() - new Date(last.recorded_at).getTime()) : Infinity;
+      const onTrip = lastAgeMs <= TRIP_GAP_MS;
+
+      if (moving) {
+        if (last) {
+          // equirectangular approximation in meters; 20 m gate de-dupes
+          // closely-spaced fixes even while genuinely moving (slow crawl).
+          const distM = 111320 * Math.sqrt(
+            Math.pow(lat - last.lat, 2) +
+            Math.pow((lng - last.lng) * Math.cos(lat * Math.PI / 180), 2)
+          );
+          if (distM <= 20) continue;
+        }
+      } else {
+        // Not moving right now: only keep logging if this is a pause
+        // within an already-active trip, throttled so a long jam doesn't
+        // flood the table with near-duplicate points every 15s. A bus with
+        // no recent point (genuinely parked, not on a trip) logs nothing
+        // here — that's the actual "only save for a moving trip" fix.
+        if (!onTrip || lastAgeMs < STOPPED_HEARTBEAT_MS) continue;
       }
 
       const bus = registry.find(b => String(b.imei) === String(d.imei));
