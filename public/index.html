@@ -1764,7 +1764,13 @@
         function resetUI() {
             try {
                 uiEpoch++;
-                const els = ['login-section', 'form-section', 'admin-section', 'btn-switch-portal-fixed', 'sidebar-container', 'mobile-header'];
+                // mobile-home-section (the mobile tile grid) and its back button are
+                // toggled independently of form-section/admin-section by
+                // showMobileHomeGrid()/switchTab() -- omitting them here left the grid
+                // visibly stuck on screen underneath the freshly-shown login form after
+                // logging out while it was the active mobile view (e.g. straight after an
+                // NFC login, which lands on it as the default landing screen).
+                const els = ['login-section', 'form-section', 'admin-section', 'btn-switch-portal-fixed', 'sidebar-container', 'mobile-header', 'mobile-home-section', 'mobile-home-back-btn'];
                 els.forEach(id => {
                     const el = document.getElementById(id);
                     if (el) {
@@ -1775,8 +1781,10 @@
                 _renderAccountSwitchButton();
                 const items = document.getElementById('sidebar-items');
                 const bottom = document.getElementById('bottom-nav-container');
+                const homeGrid = document.getElementById('mobile-home-section');
                 if(items) items.innerHTML = '';
                 if(bottom) bottom.innerHTML = '';
+                if(homeGrid) homeGrid.innerHTML = '';
             } catch(e) { console.error("resetUI error", e); }
         }
 
