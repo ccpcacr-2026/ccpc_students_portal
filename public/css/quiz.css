@@ -21,6 +21,7 @@
 .cq-badge small { display: block; font-size: .66rem; font-weight: 700; color: #334155; }
 .cq-badge.locked span { filter: grayscale(1); opacity: .35; }
 .cq-badge.locked small { color: #94a3b8; }
+.cq-tally { margin: 8px 4px 0; }
 .cq-hub .cq-h { font-family: inherit; margin: 18px 2px 8px; font-size: 1.1rem; font-weight: 800; color: #334155; }
 .cq-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
 .cq-card { display: flex; flex-direction: column; gap: 3px; text-align: left; border: 0; border-radius: 22px; padding: 14px 16px; color: #fff; background: linear-gradient(140deg, var(--t1), var(--t2)); box-shadow: 0 5px 0 rgba(0, 0, 0, .18); transition: transform .12s; }

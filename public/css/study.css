@@ -1,0 +1,42 @@
+/* Study Zone: jar, section tabs and leaderboards. Quiz styles are in quiz.css. */
+.sz { max-width: 900px; margin: 0 auto; font-family: 'Baloo Da 2', 'Hind Siliguri', system-ui, sans-serif; color: #1e293b; }
+.sz button { font-family: inherit; }
+.sz-grow { flex: 1; min-width: 0; }
+.sz-small { font-size: .8rem; font-weight: 600; opacity: .85; }
+.sz-jar { display: flex; gap: 12px; align-items: center; padding: 14px; border-radius: 22px; color: #fff; background: linear-gradient(135deg, #24124A, #6A3FD8); box-shadow: 0 14px 28px -18px rgba(36, 18, 74, .8); min-height: 86px; }
+.sz-level { flex: none; width: 54px; height: 54px; border-radius: 18px; display: grid; place-items: center; font-size: 1.6rem; font-weight: 800; background: #FACC15; color: #422006; box-shadow: 0 4px 0 rgba(0, 0, 0, .25); }
+.sz-jar-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 10px; align-items: baseline; }
+.sz-jar-top b { font-size: 1.15rem; font-weight: 800; }
+.sz-jar-top span { font-size: 1.35rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.sz-bar { height: 10px; border-radius: 99px; background: rgba(255, 255, 255, .22); overflow: hidden; margin: 3px 0; }
+.sz-bar i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #FACC15, #4ade80); }
+.sz-how { flex: none; width: 44px; height: 44px; border-radius: 14px; border: 0; background: rgba(255, 255, 255, .18); color: #fff; font-size: 1.3rem; font-weight: 800; cursor: pointer; }
+.sz-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 20px; padding: 14px; margin: 10px 0 0; }
+.sz-center { text-align: center; font-weight: 700; color: #64748b; }
+.sz-btn { display: block; margin: 10px auto 0; min-height: 44px; padding: 0 18px; border: 0; border-radius: 14px; background: #312e81; color: #fff; font-weight: 800; cursor: pointer; }
+.sz-rules ul, .sz-board, .sz-months { list-style: none; padding-left: 0; margin: 6px 0; }
+.sz-rules li { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; border-bottom: 1px solid #f1f5f9; font-weight: 600; }
+.sz-rules li b { color: #047857; white-space: nowrap; }
+.sz-rules li b.minus { color: #be123c; }
+.sz-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; margin: 12px 0 4px; }
+.sz-tabs button { min-height: 46px; border: 1px solid #e2e8f0; border-radius: 16px; background: #fff; color: #475569; font-size: 1rem; font-weight: 800; cursor: pointer; }
+.sz-tabs button.on { background: #312e81; border-color: #312e81; color: #fff; }
+.sz-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.sz-chips button { min-height: 40px; padding: 0 14px; border: 1px solid #e2e8f0; border-radius: 99px; background: #fff; color: #475569; font-weight: 800; cursor: pointer; }
+.sz-chips button.on { background: #6A3FD8; border-color: #6A3FD8; color: #fff; }
+.sz-mine { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; background: #fefce8; border-color: #fde047; font-weight: 700; }
+.sz-mine b { font-size: 1.8rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.sz-mine small { color: #64748b; font-size: .85rem; }
+.sz-board { padding: 6px 10px; }
+.sz-board li { display: flex; align-items: center; gap: 10px; padding: 8px 4px; border-bottom: 1px solid #f1f5f9; }
+.sz-board li:last-child { border-bottom: 0; }
+.sz-board li.me { background: #eef2ff; border-radius: 14px; }
+.sz-board img { width: 38px; height: 38px; border-radius: 50%; object-fit: cover; flex: none; }
+.sz-board b { display: block; font-weight: 800; overflow-wrap: anywhere; }
+.sz-board small, .sz-months small { color: #64748b; font-weight: 600; }
+.sz-place { flex: none; width: 32px; text-align: center; font-size: 1.15rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.sz-board .sz-xp { flex: none; font-variant-numeric: tabular-nums; color: #4338ca; }
+.sz-h { font-size: 1.05rem; font-weight: 800; color: #334155; margin: 18px 2px 0; }
+.sz-months li { display: flex; gap: 12px; padding: 8px 0; border-bottom: 1px solid #f1f5f9; font-weight: 700; }
+.sz-months li > b { flex: none; width: 96px; }
+.sz > [data-body="ranks"] { padding-bottom: 90px; }

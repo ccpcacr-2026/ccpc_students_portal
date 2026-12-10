@@ -91,6 +91,23 @@
     my_result: results[z.id] ? { percent: results[z.id].attempt.percent } : null,
   });
 
+  // Sample XP jar and ranks for the Study Zone.
+  window.CCPCStudyDemo = async action => {
+    if (action === 'get_xp') {
+      return {
+        result: 'success', total: 1840, month: 420, level: { number: 3, name: 'Scholar', from: 1000, next: 2500, next_name: 'Ace', progress: 56 },
+        rules: [{ key: 'exam_mark', label: 'Each quiz mark you earn', xp: 10 }, { key: 'exam_negative', label: 'Each negative mark you lose', xp: -5 }],
+        recent: [{ kind: 'exam', xp: 50, title: 'Solar system warm-up' }],
+      };
+    }
+    if (action === 'get_winners') return { result: 'success', months: [{ month: '2026-11', winners: [{ place: 1, name: 'Sample Student', class: 'Nine', section: 'A', xp: 900 }] }] };
+    const names = ['Sample Student', 'Demo Learner', 'You', 'Test Pupil', 'Practice Kid'];
+    return {
+      result: 'success', size: 42, wing: 'School', me: { place: 3, xp: 1840 },
+      top: names.map((name, i) => ({ place: i + 1, name, class: 'Nine', section: 'A', xp: [2600, 2100, 1840, 900, 400][i], me: name === 'You', photo: null })),
+    };
+  };
+
   window.CCPCQuizDemo = async (action, payload) => {
     const ok = data => ({ result: 'success', ...data });
     const z = QUIZZES[payload.quiz_id];

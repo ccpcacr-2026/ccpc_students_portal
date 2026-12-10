@@ -200,19 +200,11 @@
       </button>`;
   }
 
+  // The XP jar above this list belongs to the Study Zone (js/study.js).
   function profileHtml(p) {
     if (!p) return '';
-    const level = p.level;
-    const into = level.next ? Math.min(100, Math.round(((p.xp - level.min) / (level.next - level.min)) * 100)) : 100;
     return `
-      <div class="cq-profile">
-        <div class="cq-level" aria-hidden="true">${level.index + 1}</div>
-        <div class="cq-grow">
-          <div class="cq-level-name">${esc(level.name)} <span>${p.xp.toLocaleString('en-US')} XP</span></div>
-          <div class="cq-xp" role="progressbar" aria-valuenow="${into}" aria-valuemin="0" aria-valuemax="100" aria-label="Progress to next level"><i style="width:${into}%"></i></div>
-          <div class="cq-small">${level.next ? `${(level.next - p.xp).toLocaleString('en-US')} XP to ${esc(level.next_name)}` : 'Top level reached!'} · ${p.stats.quizzes} done · avg ${Math.round(p.stats.avg_percent)}%</div>
-        </div>
-      </div>
+      ${p.stats.quizzes ? `<p class="cq-small cq-tally">${p.stats.quizzes} ${p.stats.quizzes === 1 ? 'quiz' : 'quizzes'} done · average ${Math.round(p.stats.avg_percent)}%</p>` : ''}
       <div class="cq-badges">${p.badges.map(b => `<button type="button" class="cq-badge ${b.earned ? '' : 'locked'}" data-badge="${esc(`${b.label}: ${b.hint}`)}" aria-label="${esc(`${b.label}${b.earned ? ', earned' : ', not yet earned'}. ${b.hint}`)}"><span aria-hidden="true">${BADGE_ICONS[b.key] || '⭐'}</span><small>${esc(b.label)}</small></button>`).join('')}</div>`;
   }
 
@@ -876,7 +868,7 @@
         <button type="button" class="cq-btn solid" data-a="close">Done</button>
       </div>`;
     if (r.hidden) {
-      show('result', `<div class="cq-top">${closeButton}</div><div class="cq-intro"><div class="cq-emoji" aria-hidden="true">📬</div><h2>Answers sent!</h2><p class="cq-note">${esc(r.message)}</p>${buttons}</div>`);
+      show('result', `<div class="cq-top">${closeButton}</div><div class="cq-intro"><div class="cq-emoji" aria-hidden="true">📬</div><h2>Answers sent!</h2><p class="cq-note">${esc(r.message)}</p><p class="cq-soft">🫙 Your XP arrives when you can see the score.</p>${buttons}</div>`);
       if (celebrate) SOUND.right();
       return;
     }
@@ -902,11 +894,13 @@
         </div>
         <p class="cq-soft">✓ ${a.correct} correct · ✕ ${a.wrong} wrong · ○ ${a.skipped} skipped</p>
         ${r.rank ? `<p class="cq-note">You are <b>#${r.rank}</b> of ${r.ranked}${r.personal_best ? ' · Personal best! 🎉' : ''}</p>` : r.personal_best ? '<p class="cq-note">Personal best! 🎉</p>' : ''}
+        ${r.xp_gained > 0 ? `<p class="cq-note">🫙 <b>+${r.xp_gained} XP</b> into your jar</p>` : r.xp_gained < 0 ? `<p class="cq-note">🫙 <b>−${-r.xp_gained} XP</b> from negative marks</p>` : ''}
         ${r.level_up ? `<p class="cq-note">⬆️ Level up — you are now <b>${esc(r.level_up)}</b></p>` : ''}
         ${(r.new_badges || []).length ? `<div class="cq-new">${r.new_badges.map(b => `<span><i aria-hidden="true">${BADGE_ICONS[b.key] || '⭐'}</i>${esc(b.label)}</span>`).join('')}</div>` : ''}
         ${buttons}
       </div>`);
     if (!celebrate) return;
+    window.dispatchEvent(new Event('ccpc-xp-changed'));
     requestAnimationFrame(() => requestAnimationFrame(() => {
       const fill = stage && stage.querySelector('.cq-ring .fill');
       if (fill) fill.style.strokeDashoffset = circumference * (1 - a.percent / 100);
@@ -1065,7 +1059,7 @@
       host.className = 'cq-demo';
       host.innerHTML = '<p class="cq-demo-note">Demo — a sample quiz. Nothing is saved.</p><div></div>';
       document.body.appendChild(host);
-      mount(host.lastElementChild);
+      (window.CCPCStudy ? window.CCPCStudy.mount : mount)(host.lastElementChild);
     };
     document.body.appendChild(script);
   }

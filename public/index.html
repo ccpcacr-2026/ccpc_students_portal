@@ -38,7 +38,8 @@
     <link href="/css/forms.css" rel="stylesheet">
     <link href="/css/bus-tracking.css" rel="stylesheet">
     <link href="/css/attendance.css" rel="stylesheet">
-    <link href="/css/quiz.css?v=1" rel="stylesheet">
+    <link href="/css/quiz.css?v=2" rel="stylesheet">
+    <link href="/css/study.css?v=1" rel="stylesheet">
     <style>
         @media print {
             body * { visibility: hidden; }
@@ -2455,6 +2456,7 @@
         function logout() {
             window._quizToken = null;
             if (window.CCPCQuiz) CCPCQuiz.reset();
+            if (window.CCPCStudy) CCPCStudy.reset();
             localStorage.removeItem('student_session');
             loggedInStudent = null;
             resetUI();
@@ -3088,8 +3090,8 @@
                     if (id === 'announcements') {
                         loadAnnouncementsFeed();
                     }
-                    if (id === 'quizzes' && window.CCPCQuiz) {
-                        CCPCQuiz.mount(target);
+                    if (id === 'quizzes' && window.CCPCStudy) {
+                        CCPCStudy.mount(target);
                     }
                     if (id === 'dashboard') {
                         loadStudentDashboard();
@@ -5070,7 +5072,7 @@
                 if(_sbCard) _sbCard.style.display = 'flex';
 
                 addNav('dashboard', 'Dashboard', 'bi-grid-1x2-fill', true);
-                addNav('quizzes', 'Quizzes', 'bi-controller');
+                addNav('quizzes', 'Study Zone', 'bi-controller');
                 addNav('profile', 'Personal Hub', 'bi-person-badge-fill');
                 addNav('schedule', 'Schedule', 'bi-calendar3');
                 addNav('attendance', 'Attendance', 'bi-fingerprint');
@@ -5083,6 +5085,7 @@
                 addNav('accounts', 'Accounts', 'bi-people-fill');
                 _refreshNotificationBadge();
                 _refreshMessageBadge();
+                if (window.CCPCStudy) CCPCStudy.reset();
                 if (window.CCPCQuiz) { CCPCQuiz.reset(); CCPCQuiz.refreshBadge(); }
                 if (!window._quizPollStarted) {
                     window._quizPollStarted = true;
@@ -8896,6 +8899,7 @@
     <script src="/js/bus-tracking.js?v=3"></script>
     <script src="/js/attendance-dashboard.js"></script>
     <script src="/js/announcements-feed.js"></script>
-    <script src="/js/quiz.js?v=1"></script>
+    <script src="/js/quiz.js?v=2"></script>
+    <script src="/js/study.js?v=1"></script>
 </body>
 </html>

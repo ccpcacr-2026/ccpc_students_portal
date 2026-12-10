@@ -5,6 +5,7 @@
 import { NextResponse } from 'next/server';
 import * as Q from '../../../lib/quiz-core.mjs';
 import { verifyQuizToken } from '../../../lib/quiz-token.mjs';
+import { levelFor } from '../../../lib/xp-core.mjs';
 
 export const dynamic = 'force-dynamic';
 
@@ -233,6 +234,24 @@ function review(quiz, attempt) {
   }).filter(Boolean);
 }
 
+// What this attempt added to the XP jar (only the gain over an earlier best try).
+async function xpGain(quiz, student, attempt) {
+  try {
+    const [rows, summary] = await Promise.all([
+      sb(`xp_entries?student_id=eq.${enc(student.student_id)}&kind=eq.exam&ref=eq.${quiz.id}&select=xp,at`),
+      sb('rpc/xp_summary', { method: 'POST', body: { p_student: student.student_id } }),
+    ]);
+    const row = rows.find(r => Date.parse(r.at) === Date.parse(attempt.submitted_at));
+    const gained = row ? Number(row.xp) : 0;
+    const total = Number(summary.total);
+    const after = levelFor(total);
+    return { xp_gained: gained, xp_total: total, level_up: after.number > levelFor(total - gained).number ? after.name : null };
+  } catch (e) {
+    console.error('quiz xp', e); // never lose a result over the jar
+    return {};
+  }
+}
+
 async function resultFor(quiz, student, { attemptId, celebrate = false } = {}) {
   const now = Date.now();
   const attempts = await myAttempts(quiz.id, student.student_id);
@@ -290,8 +309,7 @@ async function resultFor(quiz, student, { attemptId, celebrate = false } = {}) {
     const before = Q.profileFor(entries.map(e => (e.quiz.id === quiz.id ? { ...e, attempts: e.attempts.filter(a => a.id !== latest.id) } : e)));
     const had = new Set(before.badges.filter(b => b.earned).map(b => b.key));
     out.new_badges = after.badges.filter(b => b.earned && !had.has(b.key));
-    out.level_up = after.level.index > before.level.index ? after.level.name : null;
-    out.xp = after.xp;
+    Object.assign(out, await xpGain(quiz, student, latest));
   }
   return out;
 }
