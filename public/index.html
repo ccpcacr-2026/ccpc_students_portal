@@ -38,6 +38,7 @@
     <link href="/css/forms.css" rel="stylesheet">
     <link href="/css/bus-tracking.css" rel="stylesheet">
     <link href="/css/attendance.css" rel="stylesheet">
+    <link href="/css/quiz.css?v=1" rel="stylesheet">
     <style>
         @media print {
             body * { visibility: hidden; }
@@ -1506,8 +1507,21 @@
                 try { const body = await r.json(); serverMsg = body?.message || body?.error || ''; } catch (_) {}
                 throw new Error(serverMsg || ('Network error ' + r.status));
             }
-            return r.json();
+            const json = await r.json();
+            if (json && json.quiz_token) window._quizToken = json.quiz_token;
+            return json;
         }
+
+        // The quiz API asks for this when its pass has expired.
+        window.quizReauth = async function () {
+            const s = loggedInStudent;
+            if (!s || !s.student_id || !s._loginPhone) return false;
+            try {
+                window._quizToken = null;
+                await portalFetch('login', { student_id: s.student_id, phone_number: s._loginPhone });
+                return !!window._quizToken;
+            } catch (e) { return false; }
+        };
 
         // ── Mobile hardware/gesture back button ─────────────────────────────────
         // Two things Back should do on a phone instead of its browser default of
@@ -1571,6 +1585,8 @@
         }
 
         window.addEventListener('popstate', () => {
+            // A quiz open full-screen handles Back itself (js/quiz.js).
+            if (document.querySelector('.cq-stage')) return;
             if (_modalBackStack.length) { _closeTrackedModal(_modalBackStack.pop()); return; }
             if (_mobileHomeGuardActive) { _mobileHomeGuardActive = false; showMobileHomeGrid(); }
         });
@@ -2437,6 +2453,8 @@
         }
 
         function logout() {
+            window._quizToken = null;
+            if (window.CCPCQuiz) CCPCQuiz.reset();
             localStorage.removeItem('student_session');
             loggedInStudent = null;
             resetUI();
@@ -3069,6 +3087,9 @@
                     }
                     if (id === 'announcements') {
                         loadAnnouncementsFeed();
+                    }
+                    if (id === 'quizzes' && window.CCPCQuiz) {
+                        CCPCQuiz.mount(target);
                     }
                     if (id === 'dashboard') {
                         loadStudentDashboard();
@@ -5049,6 +5070,7 @@
                 if(_sbCard) _sbCard.style.display = 'flex';
 
                 addNav('dashboard', 'Dashboard', 'bi-grid-1x2-fill', true);
+                addNav('quizzes', 'Quizzes', 'bi-controller');
                 addNav('profile', 'Personal Hub', 'bi-person-badge-fill');
                 addNav('schedule', 'Schedule', 'bi-calendar3');
                 addNav('attendance', 'Attendance', 'bi-fingerprint');
@@ -5061,6 +5083,11 @@
                 addNav('accounts', 'Accounts', 'bi-people-fill');
                 _refreshNotificationBadge();
                 _refreshMessageBadge();
+                if (window.CCPCQuiz) { CCPCQuiz.reset(); CCPCQuiz.refreshBadge(); }
+                if (!window._quizPollStarted) {
+                    window._quizPollStarted = true;
+                    setInterval(() => { if (window.CCPCQuiz && !document.hidden) CCPCQuiz.refreshBadge(); }, 5 * 60 * 1000);
+                }
                 if (!window._badgePollStarted) {
                     window._badgePollStarted = true;
                     setInterval(_refreshNotificationBadge, 60 * 1000);
@@ -5095,6 +5122,10 @@
                 </div>`;
                 if (content) content.appendChild(dashPane);
                 loadStudentDashboard();
+
+                const quizPane = document.createElement('div');
+                quizPane.className = 'tab-pane'; quizPane.id = 'quizzes-content';
+                if (content) content.appendChild(quizPane);
 
                 const profPane = document.createElement('div');
                 profPane.className = 'tab-pane'; profPane.id = 'profile-content';
@@ -8865,5 +8896,6 @@
     <script src="/js/bus-tracking.js?v=3"></script>
     <script src="/js/attendance-dashboard.js"></script>
     <script src="/js/announcements-feed.js"></script>
+    <script src="/js/quiz.js?v=1"></script>
 </body>
 </html>

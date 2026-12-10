@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { signQuizToken } from '../../../lib/quiz-token.mjs';
 
 const SB_URL = process.env.SUPABASE_URL;
 const SB_KEY = process.env.SUPABASE_SERVICE_KEY;
@@ -1211,7 +1212,7 @@ export async function POST(req) {
       }
       const subRows = await sb(`portal_submissions?student_id=eq.${encodeURIComponent(student_id)}&tab_name=eq.info`);
       const existingInfo = (subRows && !subRows.error && subRows[0]) ? subRows[0].data : null;
-      return NextResponse.json({ result: 'success', data: studentData, existingInfo, submittedBefore: !!existingInfo });
+      return NextResponse.json({ result: 'success', data: studentData, existingInfo, submittedBefore: !!existingInfo, quiz_token: signQuizToken(studentData.student_id) });
     }
 
     // No PIN set -> fall back to admin-selected columns (default: all of
@@ -1226,7 +1227,7 @@ export async function POST(req) {
     const subRows = await sb(`portal_submissions?student_id=eq.${encodeURIComponent(student_id)}&tab_name=eq.info`);
     const existingInfo = (subRows && !subRows.error && subRows[0]) ? subRows[0].data : null;
 
-    return NextResponse.json({ result: 'success', data: studentData, existingInfo, submittedBefore: !!existingInfo });
+    return NextResponse.json({ result: 'success', data: studentData, existingInfo, submittedBefore: !!existingInfo, quiz_token: signQuizToken(studentData.student_id) });
   }
 
   // ── NFC Login ─────────────────────────────────────────────────────────────
@@ -1242,7 +1243,7 @@ export async function POST(req) {
         studentData.class_teacher_name = await _getClassTeacherName(studentData.class, studentData.section, studentData);
         const subRows = await sb(`portal_submissions?student_id=eq.${encodeURIComponent(studentData.student_id)}&tab_name=eq.info`);
         const existingInfo = (subRows && !subRows.error && subRows[0]) ? subRows[0].data : null;
-        return NextResponse.json({ result: 'success', data: studentData, existingInfo, submittedBefore: !!existingInfo });
+        return NextResponse.json({ result: 'success', data: studentData, existingInfo, submittedBefore: !!existingInfo, quiz_token: signQuizToken(studentData.student_id) });
       }
     }
     return NextResponse.json({ result: 'error', message: 'NFC UID not registered.' });
