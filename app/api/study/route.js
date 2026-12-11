@@ -80,15 +80,31 @@ const line = (v, max) => String(v ?? '').trim().replace(/\s+/g, ' ').slice(0, ma
 const block = (v, max) => String(v ?? '').replace(/\r/g, '').trim().slice(0, max);
 
 async function profileOf(studentId) {
-  const [row] = await sb(`students_data?student_id=eq.${enc(studentId)}&select=student_id,student_name,class,section&limit=1`);
+  const [row] = await sb(`students_data?student_id=eq.${enc(studentId)}&select=student_id,student_name,class,section,session&limit=1`);
   if (!row) throw new Refusal('Your student record was not found.');
   return row;
 }
 
-// A picture is either new (a data: address to upload) or the one already saved.
-async function savePicture(value, previous, studentId) {
-  if (!value) return null;
-  if (value === previous) return previous;
+// Material may be shared with one session of the class; without one it is for all.
+const forSession = (material, me) => !material.session
+  || String(material.session).trim().toLowerCase() === String(me.session ?? '').trim().toLowerCase();
+
+// A card side has up to three pictures, each with its own description, placed
+// side by side, one below another, or in a random mix. A card saved before this
+// has one picture in front_image / back_image.
+const PICTURES_PER_SIDE = 3;
+const SIDES = ['front', 'back'];
+const LAYOUTS = ['horizontal', 'vertical', 'random'];
+const layoutOf = v => (LAYOUTS.includes(v) ? v : 'vertical');
+const picsOf = (card, side) => {
+  const list = Array.isArray(card?.[`${side}_pics`]) ? card[`${side}_pics`]
+    : card?.[`${side}_image`] ? [{ url: card[`${side}_image`] }] : [];
+  return list.filter((p, i) => typeof p?.url === 'string' && p.url && list.findIndex(o => o?.url === p.url) === i);
+};
+
+// A picture is either new (a data: address to upload) or one already on the card.
+async function savePicture(value, saved, studentId) {
+  if (saved.has(value)) return value;
   const match = String(value).match(/^data:(image\/(jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
   if (!match) throw new Refusal('Only JPEG, PNG or WebP pictures can be used.');
   const buffer = Buffer.from(match[3], 'base64');
@@ -245,13 +261,17 @@ const actions = {
     if (redoCard) {
       const front = block(payload.card?.front, 600);
       const back = block(payload.card?.back, 1500);
-      if (!front && !payload.card?.front_image) throw new Refusal('Write the front of the card.');
-      if (!back && !payload.card?.back_image) throw new Refusal('Write the back of the card.');
-      card = {
-        front, back,
-        front_image: await savePicture(payload.card?.front_image, previous?.card?.front_image, student),
-        back_image: await savePicture(payload.card?.back_image, previous?.card?.back_image, student),
-      };
+      const pics = Object.fromEntries(SIDES.map(side => [side, picsOf(payload.card, side)]));
+      if (SIDES.some(side => pics[side].length > PICTURES_PER_SIDE)) throw new Refusal(`Use at most ${PICTURES_PER_SIDE} pictures on each side.`);
+      if (!front && !pics.front.length) throw new Refusal('Write the front of the card.');
+      if (!back && !pics.back.length) throw new Refusal('Write the back of the card.');
+      const saved = new Set(SIDES.flatMap(side => picsOf(previous?.card, side).map(p => p.url)));
+      card = { front, back };
+      for (const side of SIDES) {
+        card[`${side}_pics`] = [];
+        card[`${side}_layout`] = layoutOf(payload.card?.[`${side}_layout`]);
+        for (const p of pics[side]) card[`${side}_pics`].push({ url: await savePicture(p.url, saved, student), note: line(p.note, 200) });
+      }
     }
 
     const now = new Date().toISOString();
@@ -326,13 +346,13 @@ const actions = {
   async library(student) {
     const me = await profileOf(student);
     const [rows, progress] = await Promise.all([
-      sbAll(`materials?status=eq.approved&class_name=eq.${enc(me.class || '')}&select=id,subject,chapter,topic,title,kind,url,vid,owner_name&order=id.desc`),
+      sbAll(`materials?status=eq.approved&class_name=eq.${enc(me.class || '')}&select=id,subject,chapter,topic,title,kind,url,vid,owner_name,session&order=id.desc`),
       sbAll(`study_progress?student_id=eq.${enc(student)}&select=item,seconds&order=item.asc`),
     ]);
     const spent = new Map(progress.map(p => [p.item, p.seconds]));
     return {
       my_class: me.class,
-      items: rows.map(r => ({ ...r, owner_name: undefined, by: r.owner_name, seconds: spent.get(`m:${r.id}`) || 0 })),
+      items: rows.filter(r => forSession(r, me)).map(r => ({ ...r, owner_name: undefined, session: undefined, by: r.owner_name, seconds: spent.get(`m:${r.id}`) || 0 })),
       books: Object.fromEntries(progress.filter(p => p.item.startsWith('book:')).map(p => [p.item.slice(5), p.seconds])),
     };
   },
@@ -347,8 +367,8 @@ const actions = {
       const id = /^m:(\d{1,12})$/.exec(item)?.[1];
       if (!id) throw new Refusal('Unknown study item.');
       const me = await profileOf(student);
-      const [material] = await sb(`materials?id=eq.${id}&status=eq.approved&class_name=eq.${enc(me.class || '')}&select=kind`);
-      if (!material) throw new Refusal('This material is no longer in your library.');
+      const [material] = await sb(`materials?id=eq.${id}&status=eq.approved&class_name=eq.${enc(me.class || '')}&select=kind,session`);
+      if (!material || !forSession(material, me)) throw new Refusal('This material is no longer in your library.');
       if (material.kind === 'pdf') {
         part = `p${Math.min(5000, Math.max(1, Math.floor(Number(payload.page) || 1)))}`;
         max = PAGE_MAX_SEC;

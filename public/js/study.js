@@ -264,6 +264,7 @@
     exam_mark: 'Study Zone → Quizzes. Only your best try of each quiz counts.',
     exam_negative: 'Wrong answers in a quiz that has negative marking.',
     card_approved: 'Study Zone → Create → Flashcard. Your teacher approves it.',
+    card_picture: 'Add pictures to your flashcard. Up to 3 on each side.',
     question_approved: 'Write one question with your flashcard. Your teacher approves it.',
     material_approved: 'Study Zone → Create → PDF or video. Your teacher approves it.',
     card_viewed: 'Study Zone → Cards. Read a card you have not studied for 5 seconds.',

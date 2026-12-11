@@ -69,12 +69,39 @@
     }
   }
 
-  const face = (text, image) => `${safeUrl(image) ? `<img src="${esc(safeUrl(image))}" alt="Picture on the card">` : ''}${text ? `<span>${esc(text)}</span>` : ''}`;
+  // ── Pictures on a card ────────────────────────────────────────────────────
+
+  // Up to three on each side, each with a description. A card saved earlier has
+  // one picture in front_image / back_image.
+  const PICTURES = 3;
+  const LAYOUTS = [['horizontal', 'Horizontal'], ['vertical', 'Vertical'], ['random', 'Random']];
+  const layoutOf = v => (LAYOUTS.some(([key]) => key === v) ? v : 'vertical');
+  const picsOf = (card, side) => (Array.isArray(card?.[`${side}_pics`]) ? card[`${side}_pics`]
+    : card?.[`${side}_image`] ? [{ url: card[`${side}_image`] }] : []);
+
+  // A random arrangement mixes the order and the sizes each time it is drawn.
+  function shots(pics, layout) {
+    const list = pics.filter(p => safeUrl(p.url));
+    if (!list.length) return '';
+    let mix = '';
+    if (layout === 'random' && list.length > 1) {
+      for (let i = list.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [list[i], list[j]] = [list[j], list[i]];
+      }
+      mix = ` mix${Math.floor(Math.random() * 3)}`;
+    }
+    return `<span class="sz-shots ${layoutOf(layout)} n${list.length}${mix}">${list.map(p => `<span class="sz-shot"><img src="${esc(safeUrl(p.url))}" alt="${esc(p.note || 'Picture on the card')}">${p.note ? `<em>${esc(p.note)}</em>` : ''}</span>`).join('')}</span>`;
+  }
+
+  const face = (card, side) => `${card[side] ? `<span>${esc(card[side])}</span>` : ''}${shots(picsOf(card, side), card[`${side}_layout`])}`;
 
   function showCard() {
     stopTimer();
     const card = deck.cards[deck.index];
     deck.flipped = false;
+    // Drawn once, so turning the card over and back does not move the pictures.
+    deck.faces = { front: face(card, 'front'), back: face(card, 'back') };
     deckBox.innerHTML = `
       <div class="sz-deckbar">
         <button type="button" class="sz-link" data-reload-decks>← All topics</button>
@@ -93,10 +120,9 @@
   }
 
   function paintFace() {
-    const card = deck.cards[deck.index];
     const el = deckBox.querySelector('[data-flip]');
     el.className = `sz-flip ${deck.flipped ? 'back' : ''}`;
-    el.innerHTML = `<small>${deck.flipped ? 'Answer' : 'Tap to see the answer'}</small>${deck.flipped ? face(card.back, card.back_image) : face(card.front, card.front_image)}`;
+    el.innerHTML = `<small>${deck.flipped ? 'Answer' : 'Tap to see the answer'}</small>${deck.flipped ? deck.faces.back : deck.faces.front}`;
   }
 
   const watching = () => !document.hidden && deckBox && deckBox.isConnected && deckBox.offsetParent !== null;
@@ -175,6 +201,11 @@
     }
   }
 
+  const pictureNote = card => {
+    const n = picsOf(card, 'front').length + picsOf(card, 'back').length;
+    return n ? ` · 📷 ${n}` : '';
+  };
+
   function showMine(sent) {
     const waiting = mine.filter(isWaiting).length;
     makeBox.innerHTML = `
@@ -184,7 +215,7 @@
       <p class="sz-small sz-by">${waiting} of ${maxWaiting} waiting for a teacher</p>
       ${mine.map(r => `
         <div class="sz-card sz-sub">
-          <p class="sz-small">${esc(r.subject)} › ${esc(r.topic)} · Class ${esc(r.class_name)}</p>
+          <p class="sz-small">${esc(r.subject)} › ${esc(r.topic)} · Class ${esc(r.class_name)}${pictureNote(r.card)}</p>
           <b>${esc(r.card.front || 'Picture card')}</b>
           <p class="sz-states">
             <span class="${r.card_status}">Card: ${STATE[r.card_status]}</span>
@@ -333,22 +364,54 @@
     });
   }
 
-  function pictureField(name, url) {
-    return `
-      <div class="sz-pic" data-pic="${name}" data-value="${esc(url || '')}">
-        <img alt="" ${url ? `src="${esc(safeUrl(url))}"` : 'hidden'}>
-        <label class="sz-link">📷 ${url ? 'Change picture' : 'Add a picture'}<input type="file" accept="image/*" hidden></label>
-        <button type="button" class="sz-link" data-drop ${url ? '' : 'hidden'}>Remove</button>
-      </div>`;
+  const picRow = p => `
+    <div class="sz-pic" data-value="${esc(p.url)}">
+      <img src="${esc(safeUrl(p.url))}" alt="">
+      <div>
+        <input data-note maxlength="200" value="${esc(p.note || '')}" placeholder="Describe this picture" aria-label="Description of this picture">
+        <button type="button" class="sz-link" data-drop>Remove</button>
+      </div>
+    </div>`;
+
+  const picField = (card, side) => `
+    <div class="sz-pics" data-pics="${side}">
+      <div data-list>${picsOf(card, side).map(picRow).join('')}</div>
+      <label class="sz-link" data-add>📷 Add a picture <span data-count></span><input type="file" accept="image/*" multiple hidden></label>
+      <div data-arrange>
+        <p class="sz-small">Arrangement of the pictures</p>
+        <div class="sz-seg" role="radiogroup" aria-label="Arrangement of the pictures">${LAYOUTS.map(([key, word]) => `
+          <label><input type="radio" name="${side}_layout" value="${key}" ${layoutOf(card[`${side}_layout`]) === key ? 'checked' : ''}><span>${word}</span></label>`).join('')}
+        </div>
+        <div class="sz-preview" data-preview></div>
+      </div>
+    </div>`;
+
+  const readPics = wrap => [...wrap.querySelectorAll('.sz-pic')]
+    .map(row => ({ url: row.dataset.value, note: row.querySelector('[data-note]').value.trim() }));
+  const readLayout = wrap => wrap.querySelector('input[type="radio"]:checked')?.value || 'vertical';
+
+  function paintPics(wrap) {
+    const pics = readPics(wrap);
+    wrap.querySelector('[data-add]').hidden = pics.length >= PICTURES;
+    wrap.querySelector('[data-count]').textContent = `(${pics.length} of ${PICTURES})`;
+    wrap.querySelector('[data-arrange]').hidden = pics.length < 2;
+    wrap.querySelector('[data-preview]').innerHTML = pics.length < 2 ? '' : shots(pics, readLayout(wrap));
   }
 
-  function setPicture(wrap, value) {
-    wrap.dataset.value = value;
-    const img = wrap.querySelector('img');
-    img.hidden = !value;
-    if (value) img.src = value;
-    wrap.querySelector('[data-drop]').hidden = !value;
-    wrap.querySelector('label').firstChild.textContent = value ? '📷 Change picture' : '📷 Add a picture';
+  async function addPictures(input, error) {
+    const wrap = input.closest('[data-pics]');
+    const files = [...input.files];
+    input.value = '';
+    const full = () => wrap.querySelectorAll('.sz-pic').length >= PICTURES;
+    error.textContent = '';
+    for (const file of files) {
+      try {
+        const data = full() ? null : await shrink(file);
+        if (!data || full()) { error.textContent = `Only ${PICTURES} pictures fit on each side.`; break; }
+        wrap.querySelector('[data-list]').insertAdjacentHTML('beforeend', picRow({ url: data }));
+      } catch (err) { error.textContent = err.message; }
+      paintPics(wrap);
+    }
   }
 
   async function shrink(file) {
@@ -392,9 +455,9 @@
         <div class="sz-card">
           <b>🃏 Flashcard</b>
           <label>Front (a word, idea or short question)<textarea name="front" rows="2" maxlength="600">${esc(p.card.front)}</textarea></label>
-          ${pictureField('front_image', p.card.front_image)}
+          ${picField(p.card, 'front')}
           <label>Back (the answer or explanation)<textarea name="back" rows="3" maxlength="1500">${esc(p.card.back)}</textarea></label>
-          ${pictureField('back_image', p.card.back_image)}
+          ${picField(p.card, 'back')}
         </div>`}
         ${lockQuestion ? '' : `
         <div class="sz-card">
@@ -413,13 +476,12 @@
       </form>`;
     const f = makeBox.querySelector('form');
     wireWhere(f);
-    f.addEventListener('change', async e => {
-      if (e.target.type !== 'file' || !e.target.files[0]) return;
-      const wrap = e.target.closest('[data-pic]');
-      const error = f.querySelector('[data-error]');
-      error.textContent = '';
-      try { setPicture(wrap, await shrink(e.target.files[0])); } catch (err) { error.textContent = err.message; }
-      e.target.value = '';
+    f.querySelectorAll('[data-pics]').forEach(paintPics);
+    f.addEventListener('change', e => {
+      const wrap = e.target.closest('[data-pics]');
+      if (!wrap) return;
+      if (e.target.type === 'file') addPictures(e.target, f.querySelector('[data-error]'));
+      else paintPics(wrap);
     });
     f.addEventListener('submit', e => { e.preventDefault(); send(f, previous); });
   }
@@ -428,13 +490,18 @@
     const button = f.querySelector('[type="submit"]');
     if (button.disabled) return;
     const value = name => (f.elements[name] ? f.elements[name].value : '');
-    const picture = name => { const w = f.querySelector(`[data-pic="${name}"]`); return w ? w.dataset.value : ''; };
+    const side = name => f.querySelector(`[data-pics="${name}"]`);
+    const card = { front: value('front'), back: value('back') };
+    ['front', 'back'].forEach(name => {
+      card[`${name}_pics`] = side(name) ? readPics(side(name)) : [];
+      card[`${name}_layout`] = side(name) ? readLayout(side(name)) : 'vertical';
+    });
     const correct = f.querySelector('input[name="correct"]:checked');
     const payload = {
       id: previous ? previous.id : undefined,
       class_name: value('class_name'), subject: value('subject'), chapter: value('chapter'), topic: value('topic'),
       teacher_id: value('teacher_id'),
-      card: { front: value('front'), back: value('back'), front_image: picture('front_image'), back_image: picture('back_image') },
+      card,
       question: {
         text: value('text'), explanation: value('explanation'), correct: correct ? correct.value : '',
         options: [0, 1, 2, 3].map(i => ({ text: value(`option${i}`) })),
@@ -461,7 +528,11 @@
     if (t.dataset.kind) { sharing = t.dataset.kind; loadMine(); }
     else if (t.hasAttribute('data-new')) openForm();
     else if (t.dataset.fix) openForm(mine.find(r => r.id === Number(t.dataset.fix)));
-    else if (t.hasAttribute('data-drop')) setPicture(t.closest('[data-pic]'), '');
+    else if (t.hasAttribute('data-drop')) {
+      const wrap = t.closest('[data-pics]');
+      t.closest('.sz-pic').remove();
+      paintPics(wrap);
+    }
     else loadMine();
   }
 
