@@ -160,6 +160,10 @@ const submissionView = r => ({
 });
 
 const actions = {
+  // The number in the top corner.
+  async xp_total(student) {
+    return { total: Number(await rpc('xp_total', { p_student: student })) || 0 };
+  },
   async get_xp(student) {
     const xp = await rpc('xp_summary', { p_student: student });
     return { ...xp, level: levelFor(xp.total) };

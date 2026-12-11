@@ -16,6 +16,8 @@
   let wing = 'School';
   let seq = 0;
 
+  const READS = new Set(['xp_total', 'get_xp', 'get_ranks', 'get_winners']);
+
   async function request(action, payload = {}) {
     let json;
     if (window.CCPCStudyDemo) json = await window.CCPCStudyDemo(action, payload);
@@ -23,6 +25,7 @@
       const send = () => fetch('/api/study', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action, token: window._quizToken || '', payload }),
+        xpQuiet: READS.has(action),   // looking never changes XP (see xp-counter.js)
       });
       let res;
       try {
@@ -181,7 +184,56 @@
   }
 
   // A finished quiz may have added XP.
-  window.addEventListener('ccpc-xp-changed', () => { if (pane && pane.isConnected) loadJar(); });
+  window.addEventListener('ccpc-xp-changed', () => {
+    if (pane && pane.isConnected) loadJar();
+    if (window.CCPCXpCounter) window.CCPCXpCounter.soon();
+  });
+  // The top-corner badge saw a change: keep the jar in step.
+  window.addEventListener('ccpc:xp', () => { if (pane && pane.isConnected) loadJar(); });
+
+  // ── The badge in the top corner (js/xp-counter.js) ────────────────────────
+
+  const HOW = {
+    exam_mark: 'Study Zone → Quizzes. Only your best try of each quiz counts.',
+    exam_negative: 'Wrong answers in a quiz that has negative marking.',
+    card_approved: 'Study Zone → Create → Flashcard. Your teacher approves it.',
+    question_approved: 'Write one question with your flashcard. Your teacher approves it.',
+    material_approved: 'Study Zone → Create → PDF or video. Your teacher approves it.',
+    card_viewed: 'Study Zone → Cards. Read a card you have not studied for 5 seconds.',
+    card_studied_by_other: 'Each time a classmate studies your approved card.',
+    study_minute: 'Study Zone → Library. Read or watch; idle time does not count.',
+    daily_first: 'Take a quiz, study a card or read for a minute, once a day.',
+    streak_7: 'Study every day for a week.',
+  };
+
+  // The signed-in student's id, read from the sign-in pass.
+  function who() {
+    const pass = window._quizToken;
+    if (!pass) return '';
+    try { return atob(pass.split('.')[0].replace(/-/g, '+').replace(/_/g, '/')); } catch (_) { return ''; }
+  }
+
+  if (window.CCPCXpCounter) {
+    window.CCPCXpCounter.start({
+      who,
+      load: async () => (await request('xp_total')).total,
+      details: async () => {
+        const data = await request('get_xp');
+        const level = data.level;
+        return {
+          total: data.total,
+          line: `${level.name} (level ${level.number}) · ${num(data.month)} this month${data.streak ? ` · 🔥 ${data.streak}-day streak` : ''}`,
+          progress: level.progress,
+          rows: (data.rules || []).map(r => ({ label: r.label, hint: HOW[r.key] || '', xp: Number(r.xp), cap: r.daily_cap, earned: Number((data.by_kind || {})[r.key]) || 0 })),
+          note: 'The more you study, practise and share, the higher you climb.',
+          actions: [
+            { label: '📚 Study Zone', run: () => { section = 'quizzes'; window.switchTab('quizzes'); } },
+            { label: '🏆 My rank', run: () => { section = 'ranks'; window.switchTab('quizzes'); } },
+          ],
+        };
+      },
+    });
+  }
 
   // Signing out or switching account.
   function reset() {

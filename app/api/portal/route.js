@@ -782,6 +782,16 @@ async function canteenBestCounter() {
 function monthStartISO() { const d = new Date(); d.setDate(1); d.setHours(0, 0, 0, 0); return d.toISOString(); }
 function dayStartISO() { const d = new Date(); d.setHours(0, 0, 0, 0); return d.toISOString(); }
 
+// Counselling records are for staff only (see createDiaryEntry in ccpc-teachers).
+// Anything but a clear "no" keeps the entry hidden.
+async function _isStaffOnlyDiaryEntry(id) {
+  const rows = await sb(
+    `student_diary_entries?id=eq.${encodeURIComponent(id)}&select=entry_type`,
+    'GET', null, { 'Accept-Profile': 'teacher_staff', 'Content-Profile': 'teacher_staff' }
+  );
+  return !Array.isArray(rows) || !rows.length || rows[0].entry_type === 'counselling';
+}
+
 export async function POST(req) {
   let body;
   try { body = await req.json(); } catch { return NextResponse.json({ error: 'Bad request' }, { status: 400 }); }
@@ -952,7 +962,7 @@ export async function POST(req) {
     const { student_id, class: cls, section } = payload;
     if (!student_id || !cls) return NextResponse.json({ result: 'error', message: 'student_id and class required.' });
     const rows = await sb(
-      `student_diary_entries?audience->>class=eq.${encodeURIComponent(cls)}&order=created_at.desc&limit=100&select=id,entry_type,audience,subject,message,due_date,teacher_id,created_at,case_type`,
+      `student_diary_entries?audience->>class=eq.${encodeURIComponent(cls)}&entry_type=neq.counselling&order=created_at.desc&limit=100&select=id,entry_type,audience,subject,message,due_date,teacher_id,created_at,case_type`,
       'GET', null, { 'Accept-Profile': 'teacher_staff', 'Content-Profile': 'teacher_staff' }
     );
     if (rows?.error) return NextResponse.json({ result: 'error', message: rows.error });
@@ -1077,6 +1087,7 @@ export async function POST(req) {
       'GET', null, { 'Accept-Profile': 'teacher_staff', 'Content-Profile': 'teacher_staff' }
     );
     if (!Array.isArray(linkRows) || !linkRows.length) return NextResponse.json({ result: 'error', message: 'This entry does not target your student.' });
+    if (await _isStaffOnlyDiaryEntry(diary_entry_id)) return NextResponse.json({ result: 'error', message: 'This entry does not target your student.' });
     const created = await sb('diary_entry_replies', 'POST', {
       diary_entry_id, author_role: 'guardian', author_id: student_id, message: text,
     }, { 'Accept-Profile': 'teacher_staff', 'Content-Profile': 'teacher_staff' });
@@ -1112,6 +1123,7 @@ export async function POST(req) {
       'GET', null, { 'Accept-Profile': 'teacher_staff', 'Content-Profile': 'teacher_staff' }
     );
     if (!Array.isArray(linkRows) || !linkRows.length) return NextResponse.json({ result: 'error', message: 'This entry does not target your student.' });
+    if (await _isStaffOnlyDiaryEntry(diary_entry_id)) return NextResponse.json({ result: 'error', message: 'This entry does not target your student.' });
     const rows = await sb(
       `diary_entry_replies?diary_entry_id=eq.${encodeURIComponent(diary_entry_id)}&order=created_at.asc&select=id,author_role,author_id,message,created_at`,
       'GET', null, { 'Accept-Profile': 'teacher_staff', 'Content-Profile': 'teacher_staff' }
