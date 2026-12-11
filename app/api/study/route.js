@@ -5,7 +5,7 @@
 import { NextResponse } from 'next/server';
 import { verifyQuizToken } from '../../../lib/quiz-token.mjs';
 import { levelFor, levelsFor } from '../../../lib/xp-core.mjs';
-import { parseMediaUrl } from '../../../lib/quiz-core.mjs';
+import { parseMediaUrl, versionOf } from '../../../lib/quiz-core.mjs';
 
 export const dynamic = 'force-dynamic';
 
@@ -80,7 +80,7 @@ const line = (v, max) => String(v ?? '').trim().replace(/\s+/g, ' ').slice(0, ma
 const block = (v, max) => String(v ?? '').replace(/\r/g, '').trim().slice(0, max);
 
 async function profileOf(studentId) {
-  const [row] = await sb(`students_data?student_id=eq.${enc(studentId)}&select=student_id,student_name,class,section,session&limit=1`);
+  const [row] = await sb(`students_data?student_id=eq.${enc(studentId)}&select=student_id,student_name,class,section,session,version&limit=1`);
   if (!row) throw new Refusal('Your student record was not found.');
   return row;
 }
@@ -276,7 +276,7 @@ const actions = {
 
     const now = new Date().toISOString();
     const row = {
-      ...tags, teacher_id: teacher.id, teacher_name: teacher.name, card, question,
+      ...tags, version: versionOf(me.version), teacher_id: teacher.id, teacher_name: teacher.name, card, question,
       card_status: redoCard ? 'pending' : previous.card_status,
       question_status: redoQuestion ? 'pending' : previous.question_status,
       submitted_at: now, updated_at: now,
