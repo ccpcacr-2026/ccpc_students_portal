@@ -1,4 +1,5 @@
-// Study Zone: the XP jar on top, then Quizzes (js/quiz.js) and Ranks.
+// Study Zone: the XP jar on top, then Quizzes (js/quiz.js), Flashcards and Create
+// (js/study-cards.js) and Ranks.
 (function () {
   'use strict';
 
@@ -127,8 +128,12 @@
       b.setAttribute('aria-selected', String(b.dataset.section === section));
     });
     pane.querySelectorAll('[data-body]').forEach(b => { b.hidden = b.dataset.body !== section; });
+    const body = pane.querySelector(`[data-body="${section}"]`);
+    if (window.CCPCCards && section !== 'cards') window.CCPCCards.pause();
     if (section === 'ranks') loadRanks();
-    else if (window.CCPCQuiz) window.CCPCQuiz.mount(pane.querySelector('[data-body="quizzes"]'));
+    else if (section === 'cards') window.CCPCCards && window.CCPCCards.study(body, request);
+    else if (section === 'create') window.CCPCCards && window.CCPCCards.create(body, request);
+    else if (window.CCPCQuiz) window.CCPCQuiz.mount(body);
   }
 
   function onClick(e) {
@@ -147,10 +152,14 @@
       el.innerHTML = `<div class="sz">
         <div data-jar>${jarHtml()}</div>
         <div class="sz-tabs" role="tablist">
-          <button type="button" role="tab" data-section="quizzes">🎮 Quizzes</button>
-          <button type="button" role="tab" data-section="ranks">🏆 Ranks</button>
+          <button type="button" role="tab" data-section="quizzes"><i aria-hidden="true">🎮</i> Quizzes</button>
+          <button type="button" role="tab" data-section="cards"><i aria-hidden="true">🃏</i> Cards</button>
+          <button type="button" role="tab" data-section="create"><i aria-hidden="true">✍️</i> Create</button>
+          <button type="button" role="tab" data-section="ranks"><i aria-hidden="true">🏆</i> Ranks</button>
         </div>
         <div data-body="quizzes"></div>
+        <div data-body="cards" hidden></div>
+        <div data-body="create" hidden></div>
         <div data-body="ranks" hidden></div>
       </div>`;
       el.addEventListener('click', onClick);
@@ -164,6 +173,7 @@
 
   // Signing out or switching account.
   function reset() {
+    if (window.CCPCCards) window.CCPCCards.reset();
     if (pane) { pane.removeEventListener('click', onClick); pane.innerHTML = ''; }
     pane = null;
     jar = null;

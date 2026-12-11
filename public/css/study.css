@@ -36,7 +36,55 @@
 .sz-board small, .sz-months small { color: #64748b; font-weight: 600; }
 .sz-place { flex: none; width: 32px; text-align: center; font-size: 1.15rem; font-weight: 800; font-variant-numeric: tabular-nums; }
 .sz-board .sz-xp { flex: none; font-variant-numeric: tabular-nums; color: #4338ca; }
-.sz-h { font-size: 1.05rem; font-weight: 800; color: #334155; margin: 18px 2px 0; }
+.sz-h { font-family: inherit; font-size: 1.05rem; font-weight: 800; color: #334155; margin: 18px 2px 0; }
 .sz-months li { display: flex; gap: 12px; padding: 8px 0; border-bottom: 1px solid #f1f5f9; font-weight: 700; }
 .sz-months li > b { flex: none; width: 96px; }
-.sz > [data-body="ranks"] { padding-bottom: 90px; }
+.sz > [data-body="ranks"], .sz > [data-body="cards"], .sz > [data-body="create"] { padding-bottom: 90px; }
+.sz-tabs i { font-style: normal; }
+@media (max-width: 560px) {
+  .sz-tabs button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 4px 2px; min-height: 54px; font-size: .8rem; line-height: 1.15; }
+  .sz-tabs i { font-size: 1.15rem; }
+}
+.sz-btn:disabled { opacity: .45; cursor: default; }
+.sz-btn.wide { display: block; width: 100%; min-height: 52px; margin-top: 10px; font-size: 1.05rem; }
+.sz-btn.plain { background: #e2e8f0; color: #1e293b; }
+.sz-link { display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px; border: 0; background: none; color: #4338ca; font-weight: 800; cursor: pointer; }
+.sz-deck { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; cursor: pointer; }
+.sz-deck b { display: block; font-weight: 800; overflow-wrap: anywhere; }
+.sz-deck small { display: block; color: #64748b; font-weight: 600; overflow-wrap: anywhere; }
+.sz-count { flex: none; padding: 4px 10px; border-radius: 99px; background: #eef2ff; color: #4338ca; font-weight: 800; font-variant-numeric: tabular-nums; }
+.sz-count.all { background: #dcfce7; color: #047857; }
+.sz-deckbar { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; }
+.sz-path { color: #64748b; margin: 0 2px 6px; overflow-wrap: anywhere; }
+.sz-flip { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; width: 100%; min-height: 250px; padding: 18px; border: 0; border-radius: 24px; color: #fff; background: linear-gradient(140deg, #312e81, #6A3FD8); box-shadow: 0 6px 0 rgba(36, 18, 74, .35); font-size: 1.35rem; font-weight: 800; line-height: 1.35; text-align: center; white-space: pre-line; overflow-wrap: anywhere; cursor: pointer; }
+.sz-flip.back { background: linear-gradient(140deg, #065f46, #0d9488); box-shadow: 0 6px 0 rgba(6, 78, 59, .35); font-size: 1.15rem; animation: sz-turn .22s ease-out; }
+.sz-flip small { font-size: .75rem; font-weight: 700; opacity: .75; letter-spacing: .06em; text-transform: uppercase; }
+.sz-flip img { max-width: 100%; max-height: 40vh; border-radius: 14px; background: #fff; }
+@keyframes sz-turn { from { transform: scaleX(.85); } to { transform: scaleX(1); } }
+.sz-by { text-align: center; color: #64748b; margin: 10px 0 0; }
+.sz-dwell { min-height: 44px; margin-top: 4px; text-align: center; color: #475569; }
+.sz-dwell .done { display: inline-block; padding: 5px 14px; border-radius: 99px; background: #dcfce7; color: #047857; font-weight: 800; }
+.sz-timer i { width: 100%; transform-origin: left; animation: sz-fill 5.3s linear both; background: #6A3FD8; }
+.sz-bar.sz-timer { background: #e2e8f0; }
+@keyframes sz-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.sz-nav { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.sz-nav .sz-btn { width: 100%; margin: 0; min-height: 52px; }
+.sz-ok { background: #f0fdf4; border-color: #86efac; color: #166534; font-weight: 800; text-align: center; }
+.sz-sub b { display: block; font-weight: 800; overflow-wrap: anywhere; }
+.sz-sub p { margin: 4px 0; }
+.sz-states { display: flex; flex-wrap: wrap; gap: 6px; }
+.sz-states span { padding: 3px 10px; border-radius: 99px; font-size: .8rem; font-weight: 800; background: #f1f5f9; color: #475569; }
+.sz-states .pending { background: #fef3c7; color: #92400e; }
+.sz-states .approved { background: #dcfce7; color: #047857; }
+.sz-states .returned { background: #e0f2fe; color: #0369a1; }
+.sz-states .rejected { background: #ffe4e6; color: #be123c; }
+.sz-note { background: #eff6ff; border-color: #bfdbfe; overflow-wrap: anywhere; }
+.sz-form label { display: block; margin-top: 10px; font-size: .85rem; font-weight: 800; color: #475569; }
+.sz-form input:not([type="radio"]):not([type="file"]), .sz-form select, .sz-form textarea { display: block; width: 100%; min-width: 0; margin-top: 4px; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 14px; background: #fff; color: #1e293b; font: inherit; font-size: 16px; font-weight: 600; }
+.sz-form label.sz-link { display: inline-flex; margin-top: 0; color: #4338ca; }
+.sz-pic { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.sz-pic img { max-height: 90px; max-width: 100%; border-radius: 12px; border: 1px solid #e2e8f0; }
+.sz-choice { display: flex; align-items: center; gap: 10px; }
+.sz-choice input[type="radio"] { flex: none; width: 24px; height: 24px; accent-color: #059669; }
+.sz-error { min-height: 1.2em; margin: 8px 2px 0; color: #be123c; font-weight: 800; }
+@media (prefers-reduced-motion: reduce) { .sz-flip.back { animation: none; } }

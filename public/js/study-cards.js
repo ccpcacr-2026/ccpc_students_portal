@@ -1,0 +1,392 @@
+// Study Zone: studying flashcards, and writing one with a question for a teacher
+// to check. js/study.js owns the tabs and gives each screen its box and the API.
+(function () {
+  'use strict';
+
+  const DWELL_MS = 5300;   // a little over the 5 seconds the server insists on
+  const MAX_PICTURE = 300 * 1024;
+  const esc = v => String(v === null || v === undefined ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const safeUrl = v => (/^(https?:|data:image\/)/i.test(String(v || '')) ? String(v) : '');
+  const spin = '<div class="sz-card sz-center"><span class="cq-spin"></span></div>';
+  const errorCard = (message, hook) => `<div class="sz-card sz-center">${esc(message)}<button type="button" class="sz-btn" ${hook}>Try again</button></div>`;
+
+  let request = null;
+  let deckBox = null;
+  let makeBox = null;
+  let deck = null;       // { tags, cards, index, flipped }
+  let timer = null;
+  let turn = 0;          // changes whenever a different card comes on screen
+  let form = null;       // lists for the Create form
+  let mine = [];
+  let maxWaiting = 5;
+
+  // ── Studying ──────────────────────────────────────────────────────────────
+
+  function stopTimer() {
+    clearTimeout(timer);
+    timer = null;
+    turn++;
+  }
+
+  async function loadDecks() {
+    const box = deckBox;
+    stopTimer();
+    deck = null;
+    box.innerHTML = spin;
+    try {
+      const data = await request('card_decks');
+      if (box !== deckBox || deck) return;
+      if (!data.decks.length) {
+        box.innerHTML = '<div class="sz-card sz-center">No flashcards for your class yet.<br>Make the first one in ✍️ Create and earn XP.</div>';
+        return;
+      }
+      const subjects = [...new Set(data.decks.map(d => d.subject))];
+      box.innerHTML = subjects.map(subject => `
+        <h3 class="sz-h">${esc(subject)}</h3>
+        ${data.decks.map((d, i) => [d, i]).filter(([d]) => d.subject === subject).map(([d, i]) => `
+          <button type="button" class="sz-card sz-deck" data-deck="${i}">
+            <span class="sz-grow"><b>${esc(d.topic)}</b><small>${esc(d.chapter)}</small></span>
+            <span class="sz-count ${d.done === d.total ? 'all' : ''}">${d.done}/${d.total}</span>
+          </button>`).join('')}`).join('');
+      box.decks = data.decks;
+    } catch (err) {
+      if (box === deckBox) box.innerHTML = errorCard(err.message, 'data-reload-decks');
+    }
+  }
+
+  async function openDeck(tags) {
+    const box = deckBox;
+    box.innerHTML = spin;
+    try {
+      const data = await request('cards', { subject: tags.subject, chapter: tags.chapter, topic: tags.topic });
+      if (box !== deckBox) return;
+      if (!data.cards.length) return void loadDecks();
+      deck = { tags, cards: data.cards, index: 0, flipped: false };
+      showCard();
+    } catch (err) {
+      if (box === deckBox) box.innerHTML = errorCard(err.message, 'data-reload-decks');
+    }
+  }
+
+  const face = (text, image) => `${safeUrl(image) ? `<img src="${esc(safeUrl(image))}" alt="Picture on the card">` : ''}${text ? `<span>${esc(text)}</span>` : ''}`;
+
+  function showCard() {
+    stopTimer();
+    const card = deck.cards[deck.index];
+    deck.flipped = false;
+    deckBox.innerHTML = `
+      <div class="sz-deckbar">
+        <button type="button" class="sz-link" data-reload-decks>← All topics</button>
+        <b>${deck.index + 1} / ${deck.cards.length}</b>
+      </div>
+      <p class="sz-small sz-path">${esc(deck.tags.subject)} › ${esc(deck.tags.topic)}</p>
+      <button type="button" class="sz-flip" data-flip aria-live="polite"></button>
+      <p class="sz-small sz-by">${card.mine ? 'Your own card' : `Made by ${esc(card.by)}`}</p>
+      <div class="sz-dwell" data-dwell></div>
+      <div class="sz-nav">
+        <button type="button" class="sz-btn plain" data-step="-1" ${deck.index === 0 ? 'disabled' : ''}>◀ Back</button>
+        <button type="button" class="sz-btn" data-step="1" ${deck.index === deck.cards.length - 1 ? 'disabled' : ''}>Next ▶</button>
+      </div>`;
+    paintFace();
+    startDwell();
+  }
+
+  function paintFace() {
+    const card = deck.cards[deck.index];
+    const el = deckBox.querySelector('[data-flip]');
+    el.className = `sz-flip ${deck.flipped ? 'back' : ''}`;
+    el.innerHTML = `<small>${deck.flipped ? 'Answer' : 'Tap to see the answer'}</small>${deck.flipped ? face(card.back, card.back_image) : face(card.front, card.front_image)}`;
+  }
+
+  const watching = () => !document.hidden && deckBox && deckBox.isConnected && deckBox.offsetParent !== null;
+
+  function dwellText(html) {
+    const el = deckBox && deckBox.querySelector('[data-dwell]');
+    if (el) el.innerHTML = html;
+  }
+
+  // Counts only while the card is really on screen; leaving starts it again.
+  async function startDwell() {
+    stopTimer();
+    const card = deck && deck.cards[deck.index];
+    if (!card || !watching()) return;
+    if (card.studied) return dwellText('<span class="done">✓ Studied</span>');
+    const mineTurn = turn;
+    dwellText('<span class="sz-small">Stay on a new card for 5 seconds to count it</span>');
+    try {
+      const opened = await request('open_card', { id: card.id });
+      if (mineTurn !== turn || !opened.ok) return;
+      if (opened.studied) { card.studied = true; return dwellText('<span class="done">✓ Studied</span>'); }
+    } catch (_) { return; }
+    dwellText('<span class="sz-small">Keep reading…</span><div class="sz-bar sz-timer"><i></i></div>');
+    timer = setTimeout(async () => {
+      if (mineTurn !== turn) return;
+      if (!watching()) return;
+      try {
+        const done = await request('finish_card', { id: card.id });
+        if (done.studied) card.studied = true;
+        if (done.gained) window.dispatchEvent(new CustomEvent('ccpc-xp-changed'));
+        if (mineTurn !== turn) return;
+        if (done.capped) dwellText('<span class="sz-small">You have reached today’s card XP. Come back tomorrow.</span>');
+        else if (done.studied) dwellText(`<span class="done">✓ Studied${done.gained ? ` · +${done.gained} XP` : ''}</span>`);
+        else dwellText('');
+      } catch (_) { dwellText(''); }
+    }, DWELL_MS);
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (!deck) return;
+    if (document.hidden) stopTimer();
+    else startDwell();
+  });
+
+  function onDeckClick(e) {
+    const t = e.target.closest('[data-deck], [data-flip], [data-step], [data-reload-decks]');
+    if (!t) return;
+    if (t.dataset.deck !== undefined) openDeck(deckBox.decks[Number(t.dataset.deck)]);
+    else if (t.hasAttribute('data-flip')) { deck.flipped = !deck.flipped; paintFace(); }
+    else if (t.dataset.step) { deck.index = Math.min(deck.cards.length - 1, Math.max(0, deck.index + Number(t.dataset.step))); showCard(); }
+    else loadDecks();
+  }
+
+  // ── Creating ──────────────────────────────────────────────────────────────
+
+  const STATE = { pending: 'Waiting', approved: 'Approved', returned: 'Sent back', rejected: 'Not accepted', removed: 'Removed' };
+  const isWaiting = r => r.card_status === 'pending' || r.question_status === 'pending';
+  const canFix = r => r.card_status === 'returned' || r.question_status === 'returned';
+
+  async function loadMine() {
+    const box = makeBox;
+    box.innerHTML = spin;
+    try {
+      const data = await request('my_cards');
+      if (box !== makeBox) return;
+      mine = data.items;
+      maxWaiting = data.max_waiting;
+      showMine();
+    } catch (err) {
+      if (box === makeBox) box.innerHTML = errorCard(err.message, 'data-reload-mine');
+    }
+  }
+
+  function showMine(sent) {
+    const waiting = mine.filter(isWaiting).length;
+    makeBox.innerHTML = `
+      ${sent ? '<div class="sz-card sz-ok" role="status">Sent! You get XP when your teacher approves it.</div>' : ''}
+      <button type="button" class="sz-btn wide" data-new ${waiting >= maxWaiting ? 'disabled' : ''}>✍️ New flashcard and question</button>
+      <p class="sz-small sz-by">${waiting} of ${maxWaiting} waiting for a teacher</p>
+      ${mine.map(r => `
+        <div class="sz-card sz-sub">
+          <p class="sz-small">${esc(r.subject)} › ${esc(r.topic)} · Class ${esc(r.class_name)}</p>
+          <b>${esc(r.card.front || 'Picture card')}</b>
+          <p class="sz-states">
+            <span class="${r.card_status}">Card: ${STATE[r.card_status]}</span>
+            <span class="${r.question_status}">Question: ${STATE[r.question_status]}</span>
+          </p>
+          <p class="sz-small">${esc(r.teacher_name)}${r.note ? ` wrote: “${esc(r.note)}”` : ''}</p>
+          ${canFix(r) ? `<button type="button" class="sz-btn" data-fix="${r.id}">Fix and send again</button>` : ''}
+        </div>`).join('')}`;
+  }
+
+  async function openForm(previous) {
+    const box = makeBox;
+    box.innerHTML = spin;
+    try {
+      if (!form) form = await request('card_form');
+      if (box !== makeBox) return;
+      showForm(previous);
+    } catch (err) {
+      if (box === makeBox) box.innerHTML = errorCard(err.message, 'data-reload-mine');
+    }
+  }
+
+  const classOptions = selected => {
+    const order = ['nursery', 'kg', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+    const rank = c => { const i = order.indexOf(String(c).toLowerCase()); return i < 0 ? order.length : i; };
+    const list = [...new Set([...form.classes, form.my_class, selected].filter(Boolean))].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+    return list.map(c => `<option ${c === selected ? 'selected' : ''}>${esc(c)}</option>`).join('');
+  };
+
+  function teacherOptions(term, selected) {
+    const needle = term.trim().toLowerCase();
+    const list = form.teachers.filter(t => !needle || `${t.name} ${t.about}`.toLowerCase().includes(needle) || t.id === selected);
+    return `<option value="">Choose a teacher (${list.length})</option>${list.map(t => `<option value="${esc(t.id)}" ${t.id === selected ? 'selected' : ''}>${esc(t.name)}${t.about ? ` — ${esc(t.about)}` : ''}</option>`).join('')}`;
+  }
+
+  // Suggestions for subject, chapter and topic, narrowed by what is chosen above.
+  function fillSuggestions(f) {
+    const chosen = [f.class_name.value, f.subject.value.trim().toLowerCase(), f.chapter.value.trim().toLowerCase()];
+    ['subject', 'chapter', 'topic'].forEach((name, i) => {
+      const values = form.tags
+        .filter(tag => tag.slice(0, i + 1).every((v, k) => (k === 0 ? v === chosen[0] : !chosen[k] || String(v).toLowerCase() === chosen[k])))
+        .map(tag => tag[i + 1]);
+      makeBox.querySelector(`#sz-${name}`).innerHTML = [...new Set(values)].map(v => `<option value="${esc(v)}"></option>`).join('');
+    });
+  }
+
+  function pictureField(name, url) {
+    return `
+      <div class="sz-pic" data-pic="${name}" data-value="${esc(url || '')}">
+        <img alt="" ${url ? `src="${esc(safeUrl(url))}"` : 'hidden'}>
+        <label class="sz-link">📷 ${url ? 'Change picture' : 'Add a picture'}<input type="file" accept="image/*" hidden></label>
+        <button type="button" class="sz-link" data-drop ${url ? '' : 'hidden'}>Remove</button>
+      </div>`;
+  }
+
+  function setPicture(wrap, value) {
+    wrap.dataset.value = value;
+    const img = wrap.querySelector('img');
+    img.hidden = !value;
+    if (value) img.src = value;
+    wrap.querySelector('[data-drop]').hidden = !value;
+    wrap.querySelector('label').firstChild.textContent = value ? '📷 Change picture' : '📷 Add a picture';
+  }
+
+  async function shrink(file) {
+    const url = URL.createObjectURL(file);
+    try {
+      const img = await new Promise((resolve, reject) => {
+        const i = new Image();
+        i.onload = () => resolve(i);
+        i.onerror = () => reject(new Error('That file is not a picture.'));
+        i.src = url;
+      });
+      for (const [side, quality] of [[1000, .82], [900, .7], [700, .65], [520, .6]]) {
+        const scale = Math.min(1, side / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const data = canvas.toDataURL('image/jpeg', quality);
+        if (data.length * 0.75 < MAX_PICTURE) return data;
+      }
+      throw new Error('That picture is too big. Try a smaller one.');
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  function showForm(previous) {
+    const p = previous || { class_name: form.my_class, card: {}, question: { options: [], correct: [] } };
+    const lockCard = previous && previous.card_status !== 'returned';
+    const lockQuestion = previous && previous.question_status !== 'returned';
+    const choice = i => p.question.options[i] || { id: 'abcd'[i], text: '' };
+    makeBox.innerHTML = `
+      <form class="sz-form" novalidate>
+        <button type="button" class="sz-link" data-reload-mine>← My flashcards</button>
+        ${previous && previous.note ? `<div class="sz-card sz-note"><b>${esc(previous.teacher_name)} asks:</b> ${esc(previous.note)}</div>` : ''}
+        <div class="sz-card">
+          <label>Class<select name="class_name">${classOptions(p.class_name)}</select></label>
+          <label>Subject<input name="subject" list="sz-subject" value="${esc(p.subject)}" maxlength="120" autocomplete="off"></label>
+          <label>Chapter<input name="chapter" list="sz-chapter" value="${esc(p.chapter)}" maxlength="200" autocomplete="off"></label>
+          <label>Topic<input name="topic" list="sz-topic" value="${esc(p.topic)}" maxlength="200" autocomplete="off"></label>
+          <datalist id="sz-subject"></datalist><datalist id="sz-chapter"></datalist><datalist id="sz-topic"></datalist>
+          <label>Teacher who will check it<input name="find" type="search" placeholder="Type a name or subject to search" autocomplete="off"></label>
+          <select name="teacher_id" aria-label="Teacher">${teacherOptions('', p.teacher_id)}</select>
+        </div>
+        ${lockCard ? '' : `
+        <div class="sz-card">
+          <b>🃏 Flashcard</b>
+          <label>Front (a word, idea or short question)<textarea name="front" rows="2" maxlength="600">${esc(p.card.front)}</textarea></label>
+          ${pictureField('front_image', p.card.front_image)}
+          <label>Back (the answer or explanation)<textarea name="back" rows="3" maxlength="1500">${esc(p.card.back)}</textarea></label>
+          ${pictureField('back_image', p.card.back_image)}
+        </div>`}
+        ${lockQuestion ? '' : `
+        <div class="sz-card">
+          <b>❓ One question about this card</b>
+          <label>Question<textarea name="text" rows="2" maxlength="2000">${esc(p.question.text)}</textarea></label>
+          <p class="sz-small">Write the choices and tick the correct one.</p>
+          ${[0, 1, 2, 3].map(i => `
+            <div class="sz-choice">
+              <input type="radio" name="correct" value="${'abcd'[i]}" aria-label="Choice ${i + 1} is correct" ${p.question.correct.includes(choice(i).id) && choice(i).text ? 'checked' : ''}>
+              <input name="option${i}" value="${esc(choice(i).text)}" maxlength="500" placeholder="Choice ${i + 1}${i > 1 ? ' (optional)' : ''}">
+            </div>`).join('')}
+          <label>Why is it correct? (optional)<textarea name="explanation" rows="2" maxlength="1000">${esc(p.question.explanation)}</textarea></label>
+        </div>`}
+        <p class="sz-error" role="alert" data-error></p>
+        <button type="submit" class="sz-btn wide">Send to teacher</button>
+      </form>`;
+    const f = makeBox.querySelector('form');
+    fillSuggestions(f);
+    f.addEventListener('input', e => {
+      if (e.target.name === 'find') f.teacher_id.innerHTML = teacherOptions(e.target.value, f.teacher_id.value);
+      else if (['subject', 'chapter'].includes(e.target.name)) fillSuggestions(f);
+    });
+    f.addEventListener('change', async e => {
+      if (e.target.name === 'class_name') return void fillSuggestions(f);
+      if (e.target.type !== 'file' || !e.target.files[0]) return;
+      const wrap = e.target.closest('[data-pic]');
+      const error = f.querySelector('[data-error]');
+      error.textContent = '';
+      try { setPicture(wrap, await shrink(e.target.files[0])); } catch (err) { error.textContent = err.message; }
+      e.target.value = '';
+    });
+    f.addEventListener('submit', e => { e.preventDefault(); send(f, previous); });
+  }
+
+  async function send(f, previous) {
+    const button = f.querySelector('[type="submit"]');
+    if (button.disabled) return;
+    const value = name => (f.elements[name] ? f.elements[name].value : '');
+    const picture = name => { const w = f.querySelector(`[data-pic="${name}"]`); return w ? w.dataset.value : ''; };
+    const correct = f.querySelector('input[name="correct"]:checked');
+    const payload = {
+      id: previous ? previous.id : undefined,
+      class_name: value('class_name'), subject: value('subject'), chapter: value('chapter'), topic: value('topic'),
+      teacher_id: value('teacher_id'),
+      card: { front: value('front'), back: value('back'), front_image: picture('front_image'), back_image: picture('back_image') },
+      question: {
+        text: value('text'), explanation: value('explanation'), correct: correct ? correct.value : '',
+        options: [0, 1, 2, 3].map(i => ({ text: value(`option${i}`) })),
+      },
+    };
+    const error = f.querySelector('[data-error]');
+    error.textContent = '';
+    button.disabled = true;
+    button.textContent = 'Sending…';
+    try {
+      const data = await request('submit_card', payload);
+      mine = [data.item, ...mine.filter(r => r.id !== data.item.id)];
+      if (f.isConnected) { showMine(true); makeBox.scrollIntoView({ block: 'start' }); }
+    } catch (err) {
+      error.textContent = err.message;
+      button.disabled = false;
+      button.textContent = 'Send to teacher';
+    }
+  }
+
+  function onMakeClick(e) {
+    const t = e.target.closest('[data-new], [data-fix], [data-drop], [data-reload-mine]');
+    if (!t) return;
+    if (t.hasAttribute('data-new')) openForm();
+    else if (t.dataset.fix) openForm(mine.find(r => r.id === Number(t.dataset.fix)));
+    else if (t.hasAttribute('data-drop')) setPicture(t.closest('[data-pic]'), '');
+    else loadMine();
+  }
+
+  // ── Wiring ────────────────────────────────────────────────────────────────
+
+  window.CCPCCards = {
+    study(box, api) {
+      request = api;
+      if (deckBox !== box) { deckBox = box; box.addEventListener('click', onDeckClick); }
+      if (deck && box.querySelector('[data-flip]')) startDwell();
+      else loadDecks();
+    },
+    create(box, api) {
+      request = api;
+      if (makeBox !== box) { makeBox = box; box.addEventListener('click', onMakeClick); }
+      if (!box.querySelector('form')) loadMine();   // a half-written card is kept
+    },
+    pause: stopTimer,
+    reset() {
+      stopTimer();
+      deckBox = makeBox = deck = form = null;
+      mine = [];
+    },
+  };
+})();
