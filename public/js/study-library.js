@@ -1,15 +1,20 @@
 // Study Zone library: approved PDFs and videos, plus the NCTB textbooks, opened
 // inside the portal so the time actually spent can earn XP. The viewer only says
 // "still here"; the server decides how many seconds that is worth.
+// A learning path is material taken step by step: the server opens the next step
+// once enough time has been studied on the one before.
 (function () {
   'use strict';
 
   const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174';
   const IDLE_MS = 90 * 1000;         // a PDF counts only if touched this recently
+  const WATCH_MS = 5 * 60 * 1000;    // a playing video asks "still watching?"
   const esc = v => String(v === null || v === undefined ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const safeUrl = v => (/^https?:\/\//i.test(String(v || '')) ? String(v) : '');
   const spin = '<div class="sz-card sz-center"><span class="cq-spin"></span></div>';
   const minutes = sec => (sec >= 60 ? `${Math.floor(sec / 60)} min` : sec ? 'started' : '');
+  const mmss = sec => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
+  const bar = (part, whole) => `<span class="sz-bar sz-timer"><i style="width:${Math.min(100, Math.round((part / whole) * 100))}%"></i></span>`;
   // Test builds shorten the waits.
   const speed = () => Number(window.CCPCStudySpeed) || 1;
 
@@ -17,6 +22,8 @@
   let box = null;
   let items = [];
   let books = [];
+  let paths = [];
+  let shown = null;      // the learning path whose steps are on screen
   let open = null;       // the thing in the viewer
   const scripts = {};
 
@@ -48,7 +55,8 @@
       .map(b => ({ ...b, seconds: spent[b.id] || 0 }));
   }
 
-  async function load() {
+  // The list, or the steps of one learning path. `step` also opens that step.
+  async function load(pathId, step) {
     const mine = box;
     closeViewer();
     mine.innerHTML = spin;
@@ -56,8 +64,12 @@
       const data = await request('library');
       if (mine !== box || open) return;
       items = data.items;
+      paths = data.paths || [];
       books = textbooks(data.my_class, data.books || {});
-      showList();
+      const path = paths.find(p => p.id === pathId);
+      if (!path) return void showList();
+      showPath(path);
+      if (step !== undefined && path.steps[step] && path.steps[step].state !== 'locked') openStep(path, step);
     } catch (err) {
       if (mine === box) mine.innerHTML = `<div class="sz-card sz-center">${esc(err.message)}<button type="button" class="sz-btn" data-lib-reload>Try again</button></div>`;
     }
@@ -70,7 +82,69 @@
       ${spent ? `<span class="sz-count">${spent}</span>` : ''}
     </button>`;
 
+  const doneCount = p => p.steps.filter(s => s.state === 'done').length;
+
+  function pathRow(p, i) {
+    const done = doneCount(p);
+    return `
+    <button type="button" class="sz-card sz-deck" data-lib-open-path="${i}">
+      <i aria-hidden="true">${done === p.steps.length ? '🏁' : '🧭'}</i>
+      <span class="sz-grow"><b>${esc(p.title)}</b><small>${done} of ${p.steps.length} steps done · ${esc(p.by)}</small>${bar(done, p.steps.length)}</span>
+    </button>`;
+  }
+
+  function stepRow(s, i) {
+    const need = `${Math.round((s.need / 60) * 10) / 10} min`;
+    const icon = { done: '✅', open: s.kind === 'pdf' ? '📄' : '▶️', locked: '🔒' }[s.state];
+    const note = s.state === 'done' ? 'Completed. You can open it again.'
+      : s.state === 'locked' ? `${need} of study · opens after the step before it`
+        : `${mmss(Math.min(s.seconds, s.need))} of ${mmss(s.need)} studied`;
+    const inside = `
+      <i aria-hidden="true">${icon}</i>
+      <span class="sz-grow"><small>Step ${i + 1}</small><b>${esc(s.title)}</b><small>${note}</small>${s.state === 'open' ? bar(s.seconds, s.need) : ''}</span>`;
+    return s.state === 'locked' ? `<div class="sz-card sz-deck sz-locked">${inside}</div>`
+      : `<button type="button" class="sz-card sz-deck ${s.state === 'open' ? 'sz-now' : ''}" data-step="${i}">${inside}</button>`;
+  }
+
+  function showPath(path) {
+    shown = path;
+    box.innerHTML = `
+      <div class="sz-deckbar"><button type="button" class="sz-link" data-lib-reload>← Library</button></div>
+      <p class="sz-viewtitle">🧭 ${esc(path.title)}</p>
+      <p class="sz-small">${doneCount(path) === path.steps.length ? '🎉 Path completed.' : 'Take the steps in order. Each one completes by itself once you have studied it long enough.'}</p>
+      ${path.steps.map(stepRow).join('')}`;
+    box.scrollIntoView({ block: 'start' });
+  }
+
+  function openStep(path, i) {
+    const s = path.steps[i];
+    show({
+      key: `m:${s.material_id}`, kind: s.kind, url: s.url, vid: s.vid, title: s.title,
+      path: path.id, stepNo: i + 1, steps: path.steps.length, need: s.need, seconds: s.seconds, done: s.state === 'done',
+      othersDone: path.steps.every((o, k) => k === i || o.state === 'done'),
+    });
+  }
+
+  // Under the viewer's clock: how far this step is, or the way to the next one.
+  function paintStep(thing) {
+    const panel = box && box.querySelector('[data-step-panel]');
+    if (!panel || !thing.path) return;
+    if (thing.done) {
+      if (panel.dataset.done) return;
+      panel.dataset.done = '1';
+      const last = thing.stepNo === thing.steps;
+      panel.innerHTML = `<b>✅ Step ${thing.stepNo} of ${thing.steps} completed${thing.othersDone ? ' · 🎉 Path completed' : ''}</b>
+        ${!thing.othersDone && !last ? '<button type="button" class="sz-btn wide" data-lib-next>Next step →</button>' : '<button type="button" class="sz-btn wide plain" data-lib-path>See all steps</button>'}`;
+      return;
+    }
+    panel.innerHTML = `<span class="sz-steprow"><b>Step ${thing.stepNo}/${thing.steps} · ${mmss(Math.min(thing.seconds, thing.need))} of ${mmss(thing.need)}</b><small data-step-live>${liveText(thing)}</small></span>${bar(thing.seconds, thing.need)}`;
+  }
+
+  // The panel stays on screen while reading, so it says whether time is counting.
+  const liveText = thing => (eligible(thing) ? '⏱ counting' : thing.kind === 'pdf' ? '⏸ scroll or tap to count' : '⏸ play to count');
+
   function showList() {
+    shown = null;
     const subjects = [...new Set(items.map(i => i.subject))].sort((a, b) => a.localeCompare(b));
     const material = subjects.map(subject => `
       <h3 class="sz-h">${esc(subject)}</h3>
@@ -81,7 +155,8 @@
       ${books.map((b, i) => row(`data-book="${i}"`, '📘', b.name, b.version, minutes(b.seconds))).join('')}` : '';
     box.innerHTML = `
       <p class="sz-small sz-by">Reading and watching here earns XP for the time you really spend.</p>
-      ${material || '<div class="sz-card sz-center">No material for your class yet.<br>You can share a PDF or a YouTube video from ✍️ Create.</div>'}
+      ${paths.length ? `<h3 class="sz-h">🧭 Learning paths</h3>${paths.map(pathRow).join('')}` : ''}
+      ${material || (paths.length ? '' : '<div class="sz-card sz-center">No material for your class yet.<br>You can share a PDF or a YouTube video from ✍️ Create.</div>')}
       ${shelf}`;
   }
 
@@ -97,13 +172,16 @@
 
   function show(thing) {
     closeViewer();
-    open = { ...thing, page: 1, zoom: 1, next: 0, running: false, busy: false, touched: Date.now(), since: Date.now(), asking: false };
+    // touched 0: a PDF's clock waits for the student's first scroll, tap or page turn
+    open = { ...thing, page: 1, zoom: 1, next: 0, running: false, busy: false, touched: 0, since: Date.now(), asking: false };
     box.innerHTML = `
-      <div class="sz-deckbar"><button type="button" class="sz-link" data-lib-reload>← Library</button></div>
+      <div class="sz-deckbar"><button type="button" class="sz-link" ${thing.path ? 'data-lib-path>← Steps' : 'data-lib-reload>← Library'}</button></div>
       <p class="sz-viewtitle">${esc(open.title)}</p>
       <div class="sz-clock" role="status" data-clock>Time counts while you ${open.kind === 'pdf' || open.kind === 'book' ? 'read' : 'watch'}.</div>
       <div class="sz-stage" data-stage>${spin}</div>
+      ${thing.path ? '<div class="sz-step" role="status" data-step-panel></div>' : ''}
       <div class="sz-still" data-still hidden><b></b><button type="button" class="sz-btn" data-still-ok>Yes, I am here</button></div>`;
+    paintStep(open);
     box.scrollIntoView({ block: 'start' });
     const mine = open;
     const stage = box.querySelector('[data-stage]');
@@ -137,7 +215,10 @@
       </div>
       <div class="sz-sheet" data-sheet></div>`;
     await drawPage(thing);
+    if (thing !== open) return;
     thing.ready = true;
+    thing.readyAt = Date.now();
+    clockText('Scroll, tap or turn the page to start the timer.');
   }
 
   async function drawPage(thing) {
@@ -225,11 +306,20 @@
       if (thing.kind === 'pdf') payload.page = thing.page;
       // the middle of the stretch just watched
       if (thing.position) payload.position = Math.max(0, thing.position() - 5);
+      if (thing.path) payload.path = thing.path;
       const data = await request('study_beat', payload);
       if (data.gained) window.dispatchEvent(new CustomEvent('ccpc-xp-changed'));
-      if (thing !== open || restart) return;
+      if (thing !== open) return;
+      if (thing.path && data.step) {
+        thing.seconds = data.step.seconds;
+        thing.need = data.step.need;
+        thing.done = thing.done || data.step.done;
+        paintStep(thing);
+      }
+      if (restart) return;
       const spent = `⏱ ${Math.floor(data.seconds_today / 60)} min today · ${data.xp_today} XP from study`;
-      clockText(data.capped ? `${spent} · today’s limit reached` : data.counted ? spent : `${spent} · this part is already counted`);
+      const again = thing.kind === 'pdf' ? 'this page has counted all it can, go on to another' : 'this part is already counted';
+      clockText(!data.counted ? `${spent} · ${again}` : data.capped ? `${spent} · today’s XP limit reached` : spent);
     } catch (err) {
       if (thing === open) clockText(err.message);
     } finally {
@@ -245,11 +335,13 @@
     if (!box.isConnected) return void closeViewer();
     const now = Date.now();
     if (thing.kind === 'book' && now - thing.since > 180000 / speed() && !thing.asking && onScreen()) ask(thing, 'Still reading?');
-    if (thing.position && thing.kind !== 'pdf' && now - thing.since > 600000 / speed() && !thing.asking && eligible(thing)) ask(thing, 'Still watching?');
+    if (thing.position && thing.kind !== 'pdf' && now - thing.since > WATCH_MS / speed() && !thing.asking && eligible(thing)) ask(thing, 'Still watching?');
+    const live = box.querySelector('[data-step-live]');
+    if (live) live.textContent = liveText(thing);
     if (!eligible(thing)) {
       if (thing.running) {
         thing.running = false;
-        clockText(thing.kind === 'pdf' ? 'Paused — touch the page or turn it to keep counting.' : 'Paused.');
+        clockText(thing.kind === 'pdf' ? 'Timer stopped. Scroll, tap or turn the page to go on.' : 'Timer stopped.');
       }
       return;
     }
@@ -264,6 +356,7 @@
     if (!thing.running) {
       thing.running = true;
       thing.next = now + first;
+      clockText('⏱ Timer running…');
       beat(thing, true);
     } else if (now >= thing.next) {
       thing.next = now + (thing.position ? 10000 : 15000) / speed();
@@ -271,15 +364,23 @@
     }
   }
 
-  function touched() {
-    if (open) open.touched = Date.now();
+  function touched(e) {
+    if (!open) return;
+    // opening the viewer scrolls the page by itself: that is not the student
+    if (e && e.type === 'scroll' && !(open.readyAt && Date.now() - open.readyAt > 800)) return;
+    open.touched = Date.now();
   }
 
   function onClick(e) {
     touched();
-    const t = e.target.closest('[data-item], [data-book], [data-lib-reload], [data-page], [data-zoom], [data-still-ok]');
+    const t = e.target.closest('[data-item], [data-book], [data-lib-reload], [data-lib-open-path], [data-lib-path], [data-lib-next], [data-step], [data-page], [data-zoom], [data-still-ok]');
     if (!t) return;
-    if (t.dataset.item !== undefined) {
+    if (t.dataset.libOpenPath !== undefined) showPath(paths[Number(t.dataset.libOpenPath)]);
+    else if (t.dataset.step !== undefined) openStep(shown, Number(t.dataset.step));
+    // both ask the server again: it decides what is open now
+    else if (t.hasAttribute('data-lib-path') && open) load(open.path);
+    else if (t.hasAttribute('data-lib-next') && open) load(open.path, open.stepNo);
+    else if (t.dataset.item !== undefined) {
       const m = items[Number(t.dataset.item)];
       show({ key: `m:${m.id}`, kind: m.kind, url: m.url, vid: m.vid, title: m.title });
     } else if (t.dataset.book !== undefined) {
@@ -312,6 +413,7 @@
         ['touchstart', 'touchmove', 'pointerdown', 'wheel', 'keydown'].forEach(type => el.addEventListener(type, touched, { passive: true }));
         el.addEventListener('scroll', touched, { passive: true, capture: true });
         window.addEventListener('scroll', touched, { passive: true });
+        window.addEventListener('keydown', touched);
       }
       if (!open) load();
     },
@@ -323,6 +425,8 @@
       box = null;
       items = [];
       books = [];
+      paths = [];
+      shown = null;
     },
   };
 })();

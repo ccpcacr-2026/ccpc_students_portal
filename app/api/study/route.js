@@ -89,6 +89,56 @@ async function profileOf(studentId) {
 const forSession = (material, me) => !material.session
   || String(material.session).trim().toLowerCase() === String(me.session ?? '').trim().toLowerCase();
 
+// ── Learning paths: material taken in a fixed order ─────────────────────────
+
+async function pathsFor(me) {
+  const rows = await sb(`study_paths?published=eq.true&archived=eq.false&class_name=eq.${enc(me.class || '')}&select=id,title,session,steps,created_by_name&order=id.asc`);
+  return rows.filter(r => forSession(r, me));
+}
+
+// Walks each path in order: finished steps, then one open step, the rest locked.
+// A step whose time is already there is written down as finished on the way.
+// `materials` holds the approved ones; a step whose material is gone is left out.
+async function walkPaths(student, paths, materials, spent) {
+  if (!paths.length) return [];
+  const rows = await sb(`study_step_done?student_id=eq.${enc(student)}&path_id=in.(${paths.map(p => p.id).join(',')})&select=path_id,material_id`);
+  const done = new Set(rows.map(r => `${r.path_id}:${r.material_id}`));
+  const earned = [];
+  const walked = paths.map(path => {
+    let open = false;     // the one step the student is on has been passed
+    const steps = (path.steps || []).filter(s => materials.has(Number(s.material_id))).map(s => {
+      const id = Number(s.material_id);
+      const seconds = spent.get(`m:${id}`) || 0;
+      let state = done.has(`${path.id}:${id}`) ? 'done' : open ? 'locked' : 'open';
+      if (state === 'open' && seconds >= s.seconds) {
+        state = 'done';
+        earned.push({ path_id: path.id, material_id: id, student_id: student });
+      }
+      if (state === 'open') open = true;
+      return { material_id: id, need: s.seconds, seconds, state };
+    });
+    return { ...path, steps };
+  });
+  if (earned.length) {
+    await sb('study_step_done?on_conflict=path_id,material_id,student_id', {
+      method: 'POST', body: earned, headers: { Prefer: 'resolution=ignore-duplicates,return=representation' },
+    });
+  }
+  return walked;
+}
+
+// The paths holding this material, walked for this student.
+async function pathsHolding(student, me, materialId) {
+  const paths = (await pathsFor(me)).filter(p => (p.steps || []).some(s => Number(s.material_id) === materialId));
+  if (!paths.length) return [];
+  const ids = [...new Set(paths.flatMap(p => p.steps.map(s => Number(s.material_id))))];
+  const [live, progress] = await Promise.all([
+    sb(`materials?id=in.(${ids.join(',')})&status=eq.approved&select=id`),
+    sb(`study_progress?student_id=eq.${enc(student)}&item=in.(${ids.map(i => `"m:${i}"`).join(',')})&select=item,seconds`),
+  ]);
+  return walkPaths(student, paths, new Map(live.map(m => [Number(m.id), m])), new Map(progress.map(p => [p.item, p.seconds])));
+}
+
 // A card side has up to three pictures, each with its own description, placed
 // side by side, one below another, or in a random mix. A card saved before this
 // has one picture in front_image / back_image.
@@ -345,14 +395,28 @@ const actions = {
 
   async library(student) {
     const me = await profileOf(student);
-    const [rows, progress] = await Promise.all([
+    const [rows, progress, paths] = await Promise.all([
       sbAll(`materials?status=eq.approved&class_name=eq.${enc(me.class || '')}&select=id,subject,chapter,topic,title,kind,url,vid,owner_name,session&order=id.desc`),
       sbAll(`study_progress?student_id=eq.${enc(student)}&select=item,seconds&order=item.asc`),
+      pathsFor(me),
     ]);
     const spent = new Map(progress.map(p => [p.item, p.seconds]));
+    const mine = new Map(rows.filter(r => forSession(r, me)).map(r => [Number(r.id), r]));
+    const walked = await walkPaths(student, paths, mine, spent);
+    // material that belongs to a path is reached through the path, in its turn
+    const inPath = new Set(walked.flatMap(p => p.steps.map(s => s.material_id)));
     return {
       my_class: me.class,
-      items: rows.filter(r => forSession(r, me)).map(r => ({ ...r, owner_name: undefined, session: undefined, by: r.owner_name, seconds: spent.get(`m:${r.id}`) || 0 })),
+      paths: walked.filter(p => p.steps.length).map(p => ({
+        id: p.id, title: p.title, by: p.created_by_name,
+        steps: p.steps.map(s => {
+          const m = mine.get(s.material_id);
+          // a locked step says what it is, but not where it is
+          return { ...s, title: m.title, kind: m.kind, ...(s.state === 'locked' ? {} : { url: m.url, vid: m.vid }) };
+        }),
+      })),
+      items: [...mine.values()].filter(r => !inPath.has(Number(r.id)))
+        .map(r => ({ ...r, owner_name: undefined, session: undefined, by: r.owner_name, seconds: spent.get(`m:${r.id}`) || 0 })),
       books: Object.fromEntries(progress.filter(p => p.item.startsWith('book:')).map(p => [p.item.slice(5), p.seconds])),
     };
   },
@@ -362,6 +426,7 @@ const actions = {
     const item = String(payload.item || '');
     let part = null;
     let max = null;
+    let step = null;      // set when the material is part of a learning path
     const book = /^book:[\w-]{10,80}$/.test(item);
     if (!book) {
       const id = /^m:(\d{1,12})$/.exec(item)?.[1];
@@ -369,6 +434,12 @@ const actions = {
       const me = await profileOf(student);
       const [material] = await sb(`materials?id=eq.${id}&status=eq.approved&class_name=eq.${enc(me.class || '')}&select=kind,session`);
       if (!material || !forSession(material, me)) throw new Refusal('This material is no longer in your library.');
+      const holding = await pathsHolding(student, me, Number(id));
+      if (holding.length) {
+        const reachable = holding.filter(p => p.steps.some(s => s.material_id === Number(id) && s.state !== 'locked'));
+        if (!reachable.length) throw new Refusal('Finish the earlier steps first.');
+        step = { me, id: Number(id), path: (reachable.find(p => p.id === Number(payload.path)) || reachable[0]).id };
+      }
       if (material.kind === 'pdf') {
         part = `p${Math.min(5000, Math.max(1, Math.floor(Number(payload.page) || 1)))}`;
         max = PAGE_MAX_SEC;
@@ -377,7 +448,12 @@ const actions = {
         max = VIDEO_PART_SEC;
       }
     }
-    return rpc('study_beat', { p_student: student, p_item: item, p_part: part, p_part_max: max, p_restart: !!payload.restart });
+    const out = await rpc('study_beat', { p_student: student, p_item: item, p_part: part, p_part_max: max, p_restart: !!payload.restart });
+    if (!step) return out;
+    // with the new time counted, the step may now be finished
+    const path = (await pathsHolding(student, step.me, step.id)).find(p => p.id === step.path);
+    const now = path?.steps.find(s => s.material_id === step.id);
+    return now ? { ...out, step: { seconds: now.seconds, need: now.need, done: now.state === 'done' } } : out;
   },
 
   // ── Sharing material ──────────────────────────────────────────────────────

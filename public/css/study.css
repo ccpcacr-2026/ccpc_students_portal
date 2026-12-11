@@ -140,6 +140,17 @@
 .sz-sheet canvas { display: block; }
 .sz-still { position: sticky; bottom: 90px; margin-top: 10px; padding: 14px; border-radius: 20px; background: #fefce8; border: 2px solid #facc15; text-align: center; }
 .sz-still[hidden] { display: none; }
+.sz-deck .sz-bar { display: block; height: 8px; margin-top: 6px; }
+.sz-deck .sz-bar i, .sz-step .sz-bar i { background: linear-gradient(90deg, #22c55e, #a3e635); }
+.sz-now { border: 2px solid #6366f1; }
+.sz-locked { opacity: .6; cursor: default; }
+.sz-step { position: sticky; bottom: 90px; z-index: 5; margin-top: 8px; padding: 10px 12px; border: 2px solid #c7d2fe; border-radius: 14px; background: #fff; box-shadow: 0 8px 20px -10px rgba(15, 23, 42, .35); }
+.sz-step b { display: block; font-weight: 800; }
+.sz-steprow { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 10px; font-variant-numeric: tabular-nums; }
+.sz-step small { color: #4338ca; font-size: .75rem; font-weight: 800; }
+.sz-step .sz-bar { display: block; height: 8px; margin: 6px 0 0; }
+.sz-still { z-index: 6; }
+.sz-step[data-done] { border-color: #4ade80; background: #f0fdf4; }
 .sz-still b { display: block; font-size: 1.2rem; font-weight: 800; }
 
 /* Badges, levels and targets */
