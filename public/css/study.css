@@ -10,6 +10,7 @@
 .sz-jar-top span { font-size: 1.35rem; font-weight: 800; font-variant-numeric: tabular-nums; }
 .sz-bar { height: 10px; border-radius: 99px; background: rgba(255, 255, 255, .22); overflow: hidden; margin: 3px 0; }
 .sz-bar i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #FACC15, #4ade80); }
+.sz-streak { margin-top: 2px; font-size: .8rem; font-weight: 800; color: #fde047; }
 .sz-how { flex: none; width: 44px; height: 44px; border-radius: 14px; border: 0; background: rgba(255, 255, 255, .18); color: #fff; font-size: 1.3rem; font-weight: 800; cursor: pointer; }
 .sz-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 20px; padding: 14px; margin: 10px 0 0; }
 .sz-center { text-align: center; font-weight: 700; color: #64748b; }
