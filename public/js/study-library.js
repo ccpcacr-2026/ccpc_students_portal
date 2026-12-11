@@ -308,7 +308,8 @@
       if (thing.position) payload.position = Math.max(0, thing.position() - 5);
       if (thing.path) payload.path = thing.path;
       const data = await request('study_beat', payload);
-      if (data.gained) window.dispatchEvent(new CustomEvent('ccpc-xp-changed'));
+      // a step just finished pays XP too
+      if (data.gained || (data.step && data.step.done && !thing.done)) window.dispatchEvent(new CustomEvent('ccpc-xp-changed'));
       if (thing !== open) return;
       if (thing.path && data.step) {
         thing.seconds = data.step.seconds;

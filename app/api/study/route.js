@@ -120,6 +120,15 @@ async function walkPaths(student, paths, materials, spent) {
     return { ...path, steps };
   });
   if (earned.length) {
+    // XP first: if saving the step then fails, the next visit pays nothing twice.
+    const [rule] = await sb('xp_rules?key=eq.path_step&active=eq.true&select=xp');
+    if (rule) {
+      await sb('xp_ledger?on_conflict=student_id,kind,ref', {
+        method: 'POST',
+        body: [...new Set(earned.map(e => e.material_id))].map(id => ({ student_id: student, kind: 'path_step', ref: String(id), xp: Number(rule.xp) })),
+        headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' },
+      });
+    }
     await sb('study_step_done?on_conflict=path_id,material_id,student_id', {
       method: 'POST', body: earned, headers: { Prefer: 'resolution=ignore-duplicates,return=representation' },
     });

@@ -272,6 +272,7 @@
     material_studied_by_other: 'Each classmate who spends a minute on your approved material.',
     question_used: 'Each quiz a teacher builds with your approved question.',
     study_minute: 'Study Zone → Library. Read or watch; idle time does not count.',
+    path_step: 'Study Zone → Library → Learning paths. Study a step until its time is full.',
     daily_first: 'Take a quiz, study a card or read for a minute, once a day.',
     streak_7: 'Study every day for a week.',
     visit: 'Open or come back to the portal. One visit counts each hour.',
