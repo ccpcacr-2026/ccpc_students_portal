@@ -40,7 +40,7 @@
 .sz-h { font-family: inherit; font-size: 1.05rem; font-weight: 800; color: #334155; margin: 18px 2px 0; }
 .sz-months li { display: flex; gap: 12px; padding: 8px 0; border-bottom: 1px solid #f1f5f9; font-weight: 700; }
 .sz-months li > b { flex: none; width: 96px; }
-.sz > [data-body="ranks"], .sz > [data-body="cards"], .sz > [data-body="create"] { padding-bottom: 90px; }
+.sz > [data-body="ranks"], .sz > [data-body="cards"], .sz > [data-body="library"], .sz > [data-body="create"] { padding-bottom: 90px; }
 .sz-tabs i { font-style: normal; }
 @media (max-width: 560px) {
   .sz-tabs button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 4px 2px; min-height: 54px; font-size: .8rem; line-height: 1.15; }
@@ -89,3 +89,19 @@
 .sz-choice input[type="radio"] { flex: none; width: 24px; height: 24px; accent-color: #059669; }
 .sz-error { min-height: 1.2em; margin: 8px 2px 0; color: #be123c; font-weight: 800; }
 @media (prefers-reduced-motion: reduce) { .sz-flip.back { animation: none; } }
+.sz-deck > i { flex: none; font-style: normal; font-size: 1.4rem; }
+.sz-viewtitle { margin: 0 2px 6px; font-size: 1.1rem; font-weight: 800; overflow-wrap: anywhere; }
+.sz-clock { padding: 8px 12px; border-radius: 14px; background: #eef2ff; color: #3730a3; font-size: .85rem; font-weight: 700; }
+.sz-stage { margin-top: 8px; }
+.sz-frame { display: block; width: 100%; height: 72vh; border: 0; border-radius: 16px; background: #fff; }
+.sz-video { display: block; width: 100%; max-height: 70vh; border-radius: 16px; background: #000; }
+.sz-yt { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 16px; overflow: hidden; background: #000; }
+.sz-yt iframe, .sz-yt > div { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.sz-pages { display: flex; align-items: center; gap: 4px; margin-bottom: 6px; }
+.sz-pages button { flex: none; width: 44px; height: 44px; border: 1px solid #e2e8f0; border-radius: 14px; background: #fff; color: #1e293b; font-size: 1.1rem; font-weight: 800; cursor: pointer; }
+.sz-pages b { min-width: 56px; text-align: center; font-variant-numeric: tabular-nums; }
+.sz-sheet { contain: inline-size; min-height: 120px; overflow: auto; max-height: 72vh; border: 1px solid #e2e8f0; border-radius: 16px; background: #fff; touch-action: pan-x pan-y pinch-zoom; }
+.sz-sheet canvas { display: block; }
+.sz-still { position: sticky; bottom: 90px; margin-top: 10px; padding: 14px; border-radius: 20px; background: #fefce8; border: 2px solid #facc15; text-align: center; }
+.sz-still[hidden] { display: none; }
+.sz-still b { display: block; font-size: 1.2rem; font-weight: 800; }

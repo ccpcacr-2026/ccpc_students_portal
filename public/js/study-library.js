@@ -1,0 +1,328 @@
+// Study Zone library: approved PDFs and videos, plus the NCTB textbooks, opened
+// inside the portal so the time actually spent can earn XP. The viewer only says
+// "still here"; the server decides how many seconds that is worth.
+(function () {
+  'use strict';
+
+  const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174';
+  const IDLE_MS = 90 * 1000;         // a PDF counts only if touched this recently
+  const esc = v => String(v === null || v === undefined ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const safeUrl = v => (/^https?:\/\//i.test(String(v || '')) ? String(v) : '');
+  const spin = '<div class="sz-card sz-center"><span class="cq-spin"></span></div>';
+  const minutes = sec => (sec >= 60 ? `${Math.floor(sec / 60)} min` : sec ? 'started' : '');
+  // Test builds shorten the waits.
+  const speed = () => Number(window.CCPCStudySpeed) || 1;
+
+  let request = null;
+  let box = null;
+  let items = [];
+  let books = [];
+  let open = null;       // the thing in the viewer
+  const scripts = {};
+
+  function loadScript(src) {
+    if (!scripts[src]) {
+      scripts[src] = new Promise((resolve, reject) => {
+        const el = document.createElement('script');
+        el.src = src;
+        el.onload = resolve;
+        el.onerror = () => { el.remove(); delete scripts[src]; reject(new Error('Could not load the viewer. Check your internet.')); };
+        document.head.appendChild(el);
+      });
+    }
+    return scripts[src];
+  }
+
+  // ── The list ──────────────────────────────────────────────────────────────
+
+  // The official books of this student's class (the portal's own catalogue).
+  function textbooks(myClass, spent) {
+    if (typeof NCTB_BOOKS === 'undefined' || typeof window._tbGuessClass !== 'function') return [];
+    const raw = String(myClass || '').trim();
+    if (!raw || /eleven|twelve|bba|nursery|kg|play|test/i.test(raw)) return [];
+    const key = window._tbGuessClass(raw);
+    if (key === 'One' && !/^(class\s*)?(one|1|i)$/i.test(raw)) return [];
+    return (NCTB_BOOKS[key] || []).flatMap(([name, bangla, english]) => [[name, 'বাংলা', bangla], [name, 'English', english]])
+      .map(([name, version, url]) => ({ name, version, id: /\/d\/([\w-]+)/.exec(url || '')?.[1] }))
+      .filter(b => b.id)
+      .map(b => ({ ...b, seconds: spent[b.id] || 0 }));
+  }
+
+  async function load() {
+    const mine = box;
+    closeViewer();
+    mine.innerHTML = spin;
+    try {
+      const data = await request('library');
+      if (mine !== box || open) return;
+      items = data.items;
+      books = textbooks(data.my_class, data.books || {});
+      showList();
+    } catch (err) {
+      if (mine === box) mine.innerHTML = `<div class="sz-card sz-center">${esc(err.message)}<button type="button" class="sz-btn" data-lib-reload>Try again</button></div>`;
+    }
+  }
+
+  const row = (attrs, icon, title, sub, spent) => `
+    <button type="button" class="sz-card sz-deck" ${attrs}>
+      <i aria-hidden="true">${icon}</i>
+      <span class="sz-grow"><b>${esc(title)}</b><small>${esc(sub)}</small></span>
+      ${spent ? `<span class="sz-count">${spent}</span>` : ''}
+    </button>`;
+
+  function showList() {
+    const subjects = [...new Set(items.map(i => i.subject))].sort((a, b) => a.localeCompare(b));
+    const material = subjects.map(subject => `
+      <h3 class="sz-h">${esc(subject)}</h3>
+      ${items.map((m, i) => [m, i]).filter(([m]) => m.subject === subject)
+    .map(([m, i]) => row(`data-item="${i}"`, m.kind === 'pdf' ? '📄' : '▶️', m.title, `${m.topic} · ${m.by}`, minutes(m.seconds))).join('')}`).join('');
+    const shelf = books.length ? `
+      <h3 class="sz-h">📚 NCTB textbooks</h3>
+      ${books.map((b, i) => row(`data-book="${i}"`, '📘', b.name, b.version, minutes(b.seconds))).join('')}` : '';
+    box.innerHTML = `
+      <p class="sz-small sz-by">Reading and watching here earns XP for the time you really spend.</p>
+      ${material || '<div class="sz-card sz-center">No material for your class yet.<br>You can share a PDF or a YouTube video from ✍️ Create.</div>'}
+      ${shelf}`;
+  }
+
+  // ── The viewer ────────────────────────────────────────────────────────────
+
+  function closeViewer() {
+    if (!open) return;
+    clearInterval(open.ticker);
+    if (open.player && open.player.destroy) { try { open.player.destroy(); } catch (_) { /* gone already */ } }
+    if (open.doc) open.doc.destroy();
+    open = null;
+  }
+
+  function show(thing) {
+    closeViewer();
+    open = { ...thing, page: 1, zoom: 1, next: 0, running: false, busy: false, touched: Date.now(), since: Date.now(), asking: false };
+    box.innerHTML = `
+      <div class="sz-deckbar"><button type="button" class="sz-link" data-lib-reload>← Library</button></div>
+      <p class="sz-viewtitle">${esc(open.title)}</p>
+      <div class="sz-clock" role="status" data-clock>Time counts while you ${open.kind === 'pdf' || open.kind === 'book' ? 'read' : 'watch'}.</div>
+      <div class="sz-stage" data-stage>${spin}</div>
+      <div class="sz-still" data-still hidden><b></b><button type="button" class="sz-btn" data-still-ok>Yes, I am here</button></div>`;
+    box.scrollIntoView({ block: 'start' });
+    const mine = open;
+    const stage = box.querySelector('[data-stage]');
+    const start = { pdf: startPdf, video: startVideo, youtube: startYouTube, book: startBook }[open.kind];
+    start(mine, stage).catch(err => {
+      if (mine === open) stage.innerHTML = `<div class="sz-card sz-center">${esc(err.message || 'Could not open it.')}</div>`;
+    });
+    mine.ticker = setInterval(tick, 1000 / speed());
+  }
+
+  async function startBook(thing, stage) {
+    stage.innerHTML = `<iframe class="sz-frame" src="https://drive.google.com/file/d/${esc(thing.vid)}/preview" title="${esc(thing.title)}" allow="autoplay"></iframe>`;
+    thing.ready = true;
+  }
+
+  async function startPdf(thing, stage) {
+    await loadScript(`${PDFJS}/pdf.min.js`);
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = `${PDFJS}/pdf.worker.min.js`;
+    // isEvalSupported off: an uploaded PDF must not be able to run anything.
+    const doc = await window.pdfjsLib.getDocument({ url: safeUrl(thing.url), isEvalSupported: false }).promise;
+    if (thing !== open) return void doc.destroy();
+    thing.doc = doc;
+    stage.innerHTML = `
+      <div class="sz-pages">
+        <button type="button" data-page="-1" aria-label="Previous page">◀</button>
+        <b data-pageno></b>
+        <button type="button" data-page="1" aria-label="Next page">▶</button>
+        <span class="sz-grow"></span>
+        <button type="button" data-zoom="-1" aria-label="Zoom out">−</button>
+        <button type="button" data-zoom="1" aria-label="Zoom in">+</button>
+      </div>
+      <div class="sz-sheet" data-sheet></div>`;
+    await drawPage(thing);
+    thing.ready = true;
+  }
+
+  async function drawPage(thing) {
+    const turn = (thing.turn = (thing.turn || 0) + 1);
+    const sheet = box.querySelector('[data-sheet]');
+    box.querySelector('[data-pageno]').textContent = `${thing.page} / ${thing.doc.numPages}`;
+    const page = await thing.doc.getPage(thing.page);
+    if (thing !== open || turn !== thing.turn) return;
+    const base = page.getViewport({ scale: 1 });
+    const width = Math.max(200, sheet.clientWidth || 320) * thing.zoom;
+    const ratio = Math.min(2, window.devicePixelRatio || 1);
+    const viewport = page.getViewport({ scale: (width / base.width) * ratio });
+    const canvas = document.createElement('canvas');
+    canvas.width = viewport.width;
+    canvas.height = viewport.height;
+    canvas.style.width = `${width}px`;
+    await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+    if (thing !== open || turn !== thing.turn) return;
+    sheet.replaceChildren(canvas);
+  }
+
+  async function startVideo(thing, stage) {
+    stage.innerHTML = `<video class="sz-video" src="${esc(safeUrl(thing.url))}" controls playsinline controlslist="nodownload"></video>`;
+    const video = stage.querySelector('video');
+    thing.playing = () => !video.paused && !video.ended && video.readyState > 2;
+    thing.position = () => video.currentTime;
+    thing.pause = () => video.pause();
+    video.addEventListener('seeking', () => { thing.running = false; });
+    thing.ready = true;
+  }
+
+  function youTubeApi() {
+    if (window.YT && window.YT.Player) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      const before = window.onYouTubeIframeAPIReady;
+      window.onYouTubeIframeAPIReady = () => { if (before) before(); resolve(); };
+      loadScript('https://www.youtube.com/iframe_api').catch(reject);
+    });
+  }
+
+  async function startYouTube(thing, stage) {
+    await youTubeApi();
+    if (thing !== open) return;
+    stage.innerHTML = '<div class="sz-yt"><div></div></div>';
+    thing.player = new window.YT.Player(stage.querySelector('.sz-yt > div'), {
+      videoId: thing.vid,
+      host: 'https://www.youtube-nocookie.com',
+      playerVars: { rel: 0, playsinline: 1 },
+    });
+    thing.playing = () => thing.player.getPlayerState && thing.player.getPlayerState() === 1;
+    thing.position = () => thing.player.getCurrentTime();
+    thing.pause = () => thing.player.pauseVideo();
+    thing.ready = true;
+  }
+
+  // ── Counting ──────────────────────────────────────────────────────────────
+
+  const onScreen = () => !document.hidden && document.hasFocus() && box && box.isConnected && box.offsetParent !== null;
+
+  function eligible(thing) {
+    if (!thing.ready || thing.asking || !onScreen()) return false;
+    if (thing.kind === 'pdf') return Date.now() - thing.touched < IDLE_MS / speed();
+    if (thing.kind === 'book') return true;
+    return !!thing.playing();
+  }
+
+  function clockText(text) {
+    const el = box && box.querySelector('[data-clock]');
+    if (el) el.textContent = text;
+  }
+
+  function ask(thing, question) {
+    thing.asking = true;
+    thing.running = false;
+    if (thing.pause) thing.pause();
+    const panel = box.querySelector('[data-still]');
+    panel.querySelector('b').textContent = question;
+    panel.hidden = false;
+  }
+
+  async function beat(thing, restart) {
+    thing.busy = true;
+    try {
+      const payload = { item: thing.key, restart };
+      if (thing.kind === 'pdf') payload.page = thing.page;
+      // the middle of the stretch just watched
+      if (thing.position) payload.position = Math.max(0, thing.position() - 5);
+      const data = await request('study_beat', payload);
+      if (data.gained) window.dispatchEvent(new CustomEvent('ccpc-xp-changed'));
+      if (thing !== open || restart) return;
+      const spent = `⏱ ${Math.floor(data.seconds_today / 60)} min today · ${data.xp_today} XP from study`;
+      clockText(data.capped ? `${spent} · today’s limit reached` : data.counted ? spent : `${spent} · this part is already counted`);
+    } catch (err) {
+      if (thing === open) clockText(err.message);
+    } finally {
+      thing.busy = false;
+    }
+  }
+
+  // Once a second. A stretch is first marked as started, and only the beats after
+  // it can count, so flicking past a page or skipping in a video earns nothing.
+  function tick() {
+    const thing = open;
+    if (!thing) return;
+    if (!box.isConnected) return void closeViewer();
+    const now = Date.now();
+    if (thing.kind === 'book' && now - thing.since > 180000 / speed() && !thing.asking && onScreen()) ask(thing, 'Still reading?');
+    if (thing.position && thing.kind !== 'pdf' && now - thing.since > 600000 / speed() && !thing.asking && eligible(thing)) ask(thing, 'Still watching?');
+    if (!eligible(thing)) {
+      if (thing.running) {
+        thing.running = false;
+        clockText(thing.kind === 'pdf' ? 'Paused — touch the page or turn it to keep counting.' : 'Paused.');
+      }
+      return;
+    }
+    if (thing.position) {
+      // a jump means the student skipped: start over
+      const at = thing.position();
+      if (thing.running && (at < thing.last - 1 || at > thing.last + 5)) thing.running = false;
+      thing.last = at;
+    }
+    if (thing.busy) return;
+    const first = 10000 / speed();
+    if (!thing.running) {
+      thing.running = true;
+      thing.next = now + first;
+      beat(thing, true);
+    } else if (now >= thing.next) {
+      thing.next = now + (thing.position ? 10000 : 15000) / speed();
+      beat(thing, false);
+    }
+  }
+
+  function touched() {
+    if (open) open.touched = Date.now();
+  }
+
+  function onClick(e) {
+    touched();
+    const t = e.target.closest('[data-item], [data-book], [data-lib-reload], [data-page], [data-zoom], [data-still-ok]');
+    if (!t) return;
+    if (t.dataset.item !== undefined) {
+      const m = items[Number(t.dataset.item)];
+      show({ key: `m:${m.id}`, kind: m.kind, url: m.url, vid: m.vid, title: m.title });
+    } else if (t.dataset.book !== undefined) {
+      const b = books[Number(t.dataset.book)];
+      show({ key: `book:${b.id}`, kind: 'book', vid: b.id, title: `${b.name} (${b.version})` });
+    } else if (t.hasAttribute('data-lib-reload')) load();
+    else if (t.dataset.page && open && open.doc) {
+      const page = Math.min(open.doc.numPages, Math.max(1, open.page + Number(t.dataset.page)));
+      if (page === open.page) return;
+      open.page = page;
+      open.running = false;          // the new page starts its own 10 seconds
+      drawPage(open);
+    } else if (t.dataset.zoom && open && open.doc) {
+      open.zoom = Math.min(3, Math.max(1, open.zoom + Number(t.dataset.zoom) * 0.5));
+      drawPage(open);
+    } else if (t.hasAttribute('data-still-ok') && open) {
+      open.asking = false;
+      open.since = open.touched = Date.now();
+      box.querySelector('[data-still]').hidden = true;
+    }
+  }
+
+  window.CCPCLibrary = {
+    mount(el, api) {
+      request = api;
+      if (box !== el) {
+        closeViewer();
+        box = el;
+        el.addEventListener('click', onClick);
+        ['touchstart', 'touchmove', 'pointerdown', 'wheel', 'keydown'].forEach(type => el.addEventListener(type, touched, { passive: true }));
+        el.addEventListener('scroll', touched, { passive: true, capture: true });
+        window.addEventListener('scroll', touched, { passive: true });
+      }
+      if (!open) load();
+    },
+    pause() {
+      if (open && open.pause) open.pause();
+    },
+    reset() {
+      closeViewer();
+      box = null;
+      items = [];
+      books = [];
+    },
+  };
+})();

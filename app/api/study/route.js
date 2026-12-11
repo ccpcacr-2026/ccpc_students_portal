@@ -1,10 +1,11 @@
-// Study Zone: the XP jar, leaderboards and flashcards. Like /api/quiz, every action
+// Study Zone: the XP jar, leaderboards, flashcards and the library. Like /api/quiz, every action
 // needs the signed pass issued at login and the student is read from it, never from
-// the request body. XP rules are in the database (migration_study_xp.sql and
-// migration_study_cards.sql, both in ccpc-teachers).
+// the request body. XP rules and the study clock are in the database
+// (migration_study_*.sql in ccpc-teachers).
 import { NextResponse } from 'next/server';
 import { verifyQuizToken } from '../../../lib/quiz-token.mjs';
 import { levelFor } from '../../../lib/xp-core.mjs';
+import { parseMediaUrl } from '../../../lib/quiz-core.mjs';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,6 +14,12 @@ const SB_KEY = process.env.SUPABASE_SERVICE_KEY;
 const SCOPES = ['section', 'class', 'wing', 'all'];
 const BUCKET = 'quiz';                  // same public bucket as question pictures
 const MAX_WAITING = 5;
+const STORE = 'study';                  // uploaded study material
+const PDF_MAX = 20 * 1024 * 1024;
+const STORE_MAX = 3 * 1024 * 1024 * 1024;   // all uploads together; the server disk is small
+const MAX_WAITING_MATERIAL = 3;
+const PAGE_MAX_SEC = 180;               // one PDF page counts at most this long
+const VIDEO_PART_SEC = 10;              // video is counted in parts, each once
 const WAITING = 'or=(card_status.eq.pending,question_status.eq.pending)';
 const enc = encodeURIComponent;
 
@@ -116,6 +123,35 @@ function cleanSubmittedQuestion(raw) {
   };
 }
 
+const folderOf = studentId => `s/${String(studentId).replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+const publicFile = path => `${SB_URL}/storage/v1/object/public/${STORE}/${path}`;
+
+function tagsFrom(payload) {
+  const tags = {
+    class_name: line(payload.class_name, 60), subject: line(payload.subject, 120),
+    chapter: line(payload.chapter, 200), topic: line(payload.topic, 200),
+  };
+  if (Object.values(tags).some(v => !v)) throw new Refusal('Choose the class, subject, chapter and topic.');
+  return tags;
+}
+
+async function chosenTeacher(teacherId, tags, me) {
+  const lists = await rpc('card_form_lists', {});
+  if (!lists.classes.includes(tags.class_name) && tags.class_name !== me.class) throw new Refusal('Choose a class from the list.');
+  const teacher = lists.teachers.find(t => t.id === String(teacherId || ''));
+  if (!teacher) throw new Refusal('Choose the teacher who will check it.');
+  return teacher;
+}
+
+async function waitingMaterials(studentId) {
+  return sb(`materials?owner_type=eq.student&owner_id=eq.${enc(studentId)}&status=eq.pending&select=id`);
+}
+
+const materialView = r => ({
+  id: r.id, class_name: r.class_name, subject: r.subject, chapter: r.chapter, topic: r.topic, title: r.title,
+  kind: r.kind, url: r.url, vid: r.vid, status: r.status, note: r.note, teacher_name: r.teacher_name,
+});
+
 const submissionView = r => ({
   id: r.id, class_name: r.class_name, subject: r.subject, chapter: r.chapter, topic: r.topic,
   teacher_id: r.teacher_id, teacher_name: r.teacher_name, card: r.card, question: r.question,
@@ -159,16 +195,8 @@ const actions = {
         throw new Refusal('This one cannot be changed any more.');
       }
     }
-    const tags = {
-      class_name: line(payload.class_name, 60), subject: line(payload.subject, 120),
-      chapter: line(payload.chapter, 200), topic: line(payload.topic, 200),
-    };
-    if (Object.values(tags).some(v => !v)) throw new Refusal('Choose the class, subject, chapter and topic.');
-
-    const lists = await rpc('card_form_lists', {});
-    if (!lists.classes.includes(tags.class_name) && tags.class_name !== me.class) throw new Refusal('Choose a class from the list.');
-    const teacher = lists.teachers.find(t => t.id === String(payload.teacher_id || ''));
-    if (!teacher) throw new Refusal('Choose the teacher who will check it.');
+    const tags = tagsFrom(payload);
+    const teacher = await chosenTeacher(payload.teacher_id, tags, me);
 
     const waiting = await sb(`submissions?student_id=eq.${enc(student)}&${WAITING}&select=id`);
     if (waiting.filter(r => r.id !== previous?.id).length >= MAX_WAITING) {
@@ -254,6 +282,105 @@ const actions = {
 
   async finish_card(student, payload) {
     return rpc('card_done', { p_student: student, p_card: Number(payload.id) || 0 });
+  },
+
+  // ── Library ───────────────────────────────────────────────────────────────
+
+  async library(student) {
+    const me = await profileOf(student);
+    const [rows, progress] = await Promise.all([
+      sbAll(`materials?status=eq.approved&class_name=eq.${enc(me.class || '')}&select=id,subject,chapter,topic,title,kind,url,vid,owner_name&order=id.desc`),
+      sbAll(`study_progress?student_id=eq.${enc(student)}&select=item,seconds&order=item.asc`),
+    ]);
+    const spent = new Map(progress.map(p => [p.item, p.seconds]));
+    return {
+      my_class: me.class,
+      items: rows.map(r => ({ ...r, owner_name: undefined, by: r.owner_name, seconds: spent.get(`m:${r.id}`) || 0 })),
+      books: Object.fromEntries(progress.filter(p => p.item.startsWith('book:')).map(p => [p.item.slice(5), p.seconds])),
+    };
+  },
+
+  // The viewer's sign of life. How much time it is worth is decided by the database.
+  async study_beat(student, payload) {
+    const item = String(payload.item || '');
+    let part = null;
+    let max = null;
+    const book = /^book:[\w-]{10,80}$/.test(item);
+    if (!book) {
+      const id = /^m:(\d{1,12})$/.exec(item)?.[1];
+      if (!id) throw new Refusal('Unknown study item.');
+      const me = await profileOf(student);
+      const [material] = await sb(`materials?id=eq.${id}&status=eq.approved&class_name=eq.${enc(me.class || '')}&select=kind`);
+      if (!material) throw new Refusal('This material is no longer in your library.');
+      if (material.kind === 'pdf') {
+        part = `p${Math.min(5000, Math.max(1, Math.floor(Number(payload.page) || 1)))}`;
+        max = PAGE_MAX_SEC;
+      } else {
+        part = `v${Math.min(8640, Math.max(0, Math.floor((Number(payload.position) || 0) / VIDEO_PART_SEC)))}`;
+        max = VIDEO_PART_SEC;
+      }
+    }
+    return rpc('study_beat', { p_student: student, p_item: item, p_part: part, p_part_max: max, p_restart: !!payload.restart });
+  },
+
+  // ── Sharing material ──────────────────────────────────────────────────────
+
+  async my_materials(student) {
+    const rows = await sb(`materials?owner_type=eq.student&owner_id=eq.${enc(student)}&select=*&order=created_at.desc,id.desc&limit=30`);
+    return { items: rows.map(materialView), max_waiting: MAX_WAITING_MATERIAL };
+  },
+
+  // A one-off address to upload a PDF straight to storage.
+  async upload_start(student, payload) {
+    const size = Number(payload.size) || 0;
+    if (payload.mime !== 'application/pdf') throw new Refusal('Only PDF files can be uploaded. Slides can be saved as PDF.');
+    if (size <= 0 || size > PDF_MAX) throw new Refusal('The PDF must be 20 MB or smaller.');
+    if ((await waitingMaterials(student)).length >= MAX_WAITING_MATERIAL) {
+      throw new Refusal(`You already have ${MAX_WAITING_MATERIAL} materials waiting for a teacher.`);
+    }
+    const folder = folderOf(student);
+    const used = await rpc('study_storage', { p_folder: folder });
+    if (used.today >= 5) throw new Refusal('You have uploaded enough for today. Try again tomorrow.');
+    if (used.bytes + size > STORE_MAX) throw new Refusal('The library is full at the moment. Ask your teacher, or share a YouTube link.');
+    const path = `${folder}/${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}.pdf`;
+    const res = await fetch(`${SB_URL}/storage/v1/object/upload/sign/${STORE}/${path}`, {
+      method: 'POST',
+      headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}`, 'Content-Type': 'application/json' },
+      body: '{}',
+    });
+    const signed = res.ok ? await res.json() : null;
+    if (!signed?.url) throw new Error(`Upload signing failed ${res.status}`);
+    return { upload_url: `${SB_URL}/storage/v1${signed.url}`, url: publicFile(path) };
+  },
+
+  async submit_material(student, payload) {
+    const me = await profileOf(student);
+    const tags = tagsFrom(payload);
+    const teacher = await chosenTeacher(payload.teacher_id, tags, me);
+    const title = line(payload.title, 160);
+    if (!title) throw new Refusal('Give it a title.');
+    if ((await waitingMaterials(student)).length >= MAX_WAITING_MATERIAL) {
+      throw new Refusal(`You already have ${MAX_WAITING_MATERIAL} materials waiting for a teacher.`);
+    }
+    let source;
+    const file = String(payload.file_url || '');
+    if (file) {
+      const own = publicFile(`${folderOf(student)}/`);
+      if (!file.startsWith(own) || !/^[\w-]+\.pdf$/.test(file.slice(own.length))) throw new Refusal('Upload the PDF again.');
+      source = { kind: 'pdf', url: file };
+    } else {
+      const video = parseMediaUrl(String(payload.link || ''));
+      if (video?.type !== 'youtube') throw new Refusal('Paste a YouTube video link, or upload a PDF.');
+      source = { kind: 'youtube', url: video.url, vid: video.vid };
+    }
+    const [saved] = await sb('materials', {
+      method: 'POST',
+      body: {
+        ...tags, ...source, title, status: 'pending', owner_type: 'student', owner_id: student, owner_name: me.student_name || '',
+        owner_class: [me.class, me.section].filter(Boolean).join(' '), teacher_id: teacher.id, teacher_name: teacher.name,
+      },
+    });
+    return { item: materialView(saved) };
   },
 };
 

@@ -1,5 +1,5 @@
-// Study Zone: studying flashcards, and writing one with a question for a teacher
-// to check. js/study.js owns the tabs and gives each screen its box and the API.
+// Study Zone: studying flashcards, and sending a teacher something to check (a
+// flashcard with a question, or study material). js/study.js owns the tabs and gives each screen its box and the API.
 (function () {
   'use strict';
 
@@ -19,6 +19,7 @@
   let form = null;       // lists for the Create form
   let mine = [];
   let maxWaiting = 5;
+  let sharing = 'card';  // what the Create tab is about: 'card' or 'material'
 
   // ── Studying ──────────────────────────────────────────────────────────────
 
@@ -155,15 +156,20 @@
   const isWaiting = r => r.card_status === 'pending' || r.question_status === 'pending';
   const canFix = r => r.card_status === 'returned' || r.question_status === 'returned';
 
+  const kinds = () => `<div class="sz-chips">${[['card', '🃏 Flashcard'], ['material', '📄 PDF or video']]
+    .map(([v, label]) => `<button type="button" data-kind="${v}" aria-pressed="${v === sharing}" class="${v === sharing ? 'on' : ''}">${label}</button>`).join('')}</div>`;
+
   async function loadMine() {
     const box = makeBox;
+    const kind = sharing;
     box.innerHTML = spin;
     try {
-      const data = await request('my_cards');
-      if (box !== makeBox) return;
+      const data = await request(kind === 'card' ? 'my_cards' : 'my_materials');
+      if (box !== makeBox || kind !== sharing) return;
       mine = data.items;
       maxWaiting = data.max_waiting;
-      showMine();
+      if (kind === 'card') showMine();
+      else showMaterials();
     } catch (err) {
       if (box === makeBox) box.innerHTML = errorCard(err.message, 'data-reload-mine');
     }
@@ -172,6 +178,7 @@
   function showMine(sent) {
     const waiting = mine.filter(isWaiting).length;
     makeBox.innerHTML = `
+      ${kinds()}
       ${sent ? '<div class="sz-card sz-ok" role="status">Sent! You get XP when your teacher approves it.</div>' : ''}
       <button type="button" class="sz-btn wide" data-new ${waiting >= maxWaiting ? 'disabled' : ''}>✍️ New flashcard and question</button>
       <p class="sz-small sz-by">${waiting} of ${maxWaiting} waiting for a teacher</p>
@@ -188,13 +195,115 @@
         </div>`).join('')}`;
   }
 
+  // ── Study material ────────────────────────────────────────────────────────
+
+  function showMaterials(sent) {
+    const waiting = mine.filter(r => r.status === 'pending').length;
+    makeBox.innerHTML = `
+      ${kinds()}
+      ${sent ? '<div class="sz-card sz-ok" role="status">Sent! You get XP when your teacher approves it.</div>' : ''}
+      <button type="button" class="sz-btn wide" data-new ${waiting >= maxWaiting ? 'disabled' : ''}>📄 Share a PDF or video</button>
+      <p class="sz-small sz-by">${waiting} of ${maxWaiting} waiting for a teacher</p>
+      ${mine.map(r => `
+        <div class="sz-card sz-sub">
+          <p class="sz-small">${esc(r.subject)} › ${esc(r.topic)} · Class ${esc(r.class_name)}</p>
+          <b>${r.kind === 'pdf' ? '📄' : '▶️'} ${esc(r.title)}</b>
+          <p class="sz-states"><span class="${r.status}">${STATE[r.status]}</span></p>
+          <p class="sz-small">${esc(r.teacher_name)}${r.note ? ` wrote: “${esc(r.note)}”` : ''}</p>
+        </div>`).join('')}`;
+  }
+
+  // The class, topic and teacher questions both forms ask.
+  const whereFields = p => `
+    <div class="sz-card">
+      <label>Class<select name="class_name">${classOptions(p.class_name)}</select></label>
+      <label>Subject<input name="subject" list="sz-subject" value="${esc(p.subject)}" maxlength="120" autocomplete="off"></label>
+      <label>Chapter<input name="chapter" list="sz-chapter" value="${esc(p.chapter)}" maxlength="200" autocomplete="off"></label>
+      <label>Topic<input name="topic" list="sz-topic" value="${esc(p.topic)}" maxlength="200" autocomplete="off"></label>
+      <datalist id="sz-subject"></datalist><datalist id="sz-chapter"></datalist><datalist id="sz-topic"></datalist>
+      <label>Teacher who will check it<input name="find" type="search" placeholder="Type a name or subject to search" autocomplete="off"></label>
+      <select name="teacher_id" aria-label="Teacher">${teacherOptions('', p.teacher_id)}</select>
+    </div>`;
+
+  function wireWhere(f) {
+    fillSuggestions(f);
+    f.addEventListener('input', e => {
+      if (e.target.name === 'find') f.teacher_id.innerHTML = teacherOptions(e.target.value, f.teacher_id.value);
+      else if (['subject', 'chapter'].includes(e.target.name)) fillSuggestions(f);
+    });
+    f.addEventListener('change', e => { if (e.target.name === 'class_name') fillSuggestions(f); });
+  }
+
+  function putFile(ticket, file, onProgress) {
+    if (window.CCPCStudyDemo) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      const x = new XMLHttpRequest();
+      x.open('PUT', ticket.upload_url);
+      x.setRequestHeader('Content-Type', 'application/pdf');
+      x.upload.onprogress = e => { if (e.lengthComputable) onProgress(e.loaded / e.total); };
+      x.onload = () => (x.status < 300 ? resolve() : reject(new Error('Upload failed. Please try again.')));
+      x.onerror = () => reject(new Error('Upload failed. Check your internet.'));
+      x.send(file);
+    });
+  }
+
+  function showMaterialForm() {
+    makeBox.innerHTML = `
+      <form class="sz-form" novalidate>
+        <button type="button" class="sz-link" data-reload-mine>← My material</button>
+        ${whereFields({ class_name: form.my_class })}
+        <div class="sz-card">
+          <label>Title<input name="title" maxlength="160" autocomplete="off"></label>
+          <label>PDF file (up to 20 MB). Save slides as PDF first.<input name="file" type="file" accept="application/pdf,.pdf"></label>
+          <label>or a YouTube link<input name="link" type="url" placeholder="https://youtu.be/…" autocomplete="off"></label>
+          <p class="sz-small">Only share work you are allowed to share.</p>
+        </div>
+        <p class="sz-error" role="alert" data-error></p>
+        <button type="submit" class="sz-btn wide">Send to teacher</button>
+      </form>`;
+    const f = makeBox.querySelector('form');
+    wireWhere(f);
+    f.addEventListener('submit', async e => {
+      e.preventDefault();
+      const button = f.querySelector('[type="submit"]');
+      if (button.disabled) return;
+      const error = f.querySelector('[data-error]');
+      error.textContent = '';
+      const file = f.file.files[0];
+      const payload = Object.fromEntries(['class_name', 'subject', 'chapter', 'topic', 'teacher_id', 'title', 'link'].map(n => [n, f.elements[n].value]));
+      const missing = ['subject', 'chapter', 'topic'].some(n => !payload[n].trim()) ? 'Choose the class, subject, chapter and topic.'
+        : !payload.teacher_id ? 'Choose the teacher who will check it.'
+          : !payload.title.trim() ? 'Give it a title.'
+            : !file && !payload.link.trim() ? 'Choose a PDF or paste a YouTube link.' : '';
+      if (missing) { error.textContent = missing; return; }   // before uploading anything
+      button.disabled = true;
+      button.textContent = 'Sending…';
+      try {
+        if (file) {
+          const ticket = await request('upload_start', { mime: 'application/pdf', size: file.size });
+          await putFile(ticket, file, done => { button.textContent = `Uploading ${Math.round(done * 100)}%`; });
+          payload.file_url = ticket.url;
+          payload.link = '';
+        }
+        const data = await request('submit_material', payload);
+        mine = [data.item, ...mine];
+        if (f.isConnected) { showMaterials(true); makeBox.scrollIntoView({ block: 'start' }); }
+      } catch (err) {
+        error.textContent = err.message;
+        button.disabled = false;
+        button.textContent = 'Send to teacher';
+      }
+    });
+  }
+
   async function openForm(previous) {
     const box = makeBox;
     box.innerHTML = spin;
     try {
       if (!form) form = await request('card_form');
       if (box !== makeBox) return;
-      showForm(previous);
+      if (sharing === 'material') showMaterialForm();
+      else showForm(previous);
     } catch (err) {
       if (box === makeBox) box.innerHTML = errorCard(err.message, 'data-reload-mine');
     }
@@ -278,15 +387,7 @@
       <form class="sz-form" novalidate>
         <button type="button" class="sz-link" data-reload-mine>← My flashcards</button>
         ${previous && previous.note ? `<div class="sz-card sz-note"><b>${esc(previous.teacher_name)} asks:</b> ${esc(previous.note)}</div>` : ''}
-        <div class="sz-card">
-          <label>Class<select name="class_name">${classOptions(p.class_name)}</select></label>
-          <label>Subject<input name="subject" list="sz-subject" value="${esc(p.subject)}" maxlength="120" autocomplete="off"></label>
-          <label>Chapter<input name="chapter" list="sz-chapter" value="${esc(p.chapter)}" maxlength="200" autocomplete="off"></label>
-          <label>Topic<input name="topic" list="sz-topic" value="${esc(p.topic)}" maxlength="200" autocomplete="off"></label>
-          <datalist id="sz-subject"></datalist><datalist id="sz-chapter"></datalist><datalist id="sz-topic"></datalist>
-          <label>Teacher who will check it<input name="find" type="search" placeholder="Type a name or subject to search" autocomplete="off"></label>
-          <select name="teacher_id" aria-label="Teacher">${teacherOptions('', p.teacher_id)}</select>
-        </div>
+        ${whereFields(p)}
         ${lockCard ? '' : `
         <div class="sz-card">
           <b>🃏 Flashcard</b>
@@ -311,13 +412,8 @@
         <button type="submit" class="sz-btn wide">Send to teacher</button>
       </form>`;
     const f = makeBox.querySelector('form');
-    fillSuggestions(f);
-    f.addEventListener('input', e => {
-      if (e.target.name === 'find') f.teacher_id.innerHTML = teacherOptions(e.target.value, f.teacher_id.value);
-      else if (['subject', 'chapter'].includes(e.target.name)) fillSuggestions(f);
-    });
+    wireWhere(f);
     f.addEventListener('change', async e => {
-      if (e.target.name === 'class_name') return void fillSuggestions(f);
       if (e.target.type !== 'file' || !e.target.files[0]) return;
       const wrap = e.target.closest('[data-pic]');
       const error = f.querySelector('[data-error]');
@@ -360,9 +456,10 @@
   }
 
   function onMakeClick(e) {
-    const t = e.target.closest('[data-new], [data-fix], [data-drop], [data-reload-mine]');
+    const t = e.target.closest('[data-new], [data-fix], [data-drop], [data-reload-mine], [data-kind]');
     if (!t) return;
-    if (t.hasAttribute('data-new')) openForm();
+    if (t.dataset.kind) { sharing = t.dataset.kind; loadMine(); }
+    else if (t.hasAttribute('data-new')) openForm();
     else if (t.dataset.fix) openForm(mine.find(r => r.id === Number(t.dataset.fix)));
     else if (t.hasAttribute('data-drop')) setPicture(t.closest('[data-pic]'), '');
     else loadMine();
@@ -387,6 +484,7 @@
       stopTimer();
       deckBox = makeBox = deck = form = null;
       mine = [];
+      sharing = 'card';
     },
   };
 })();
