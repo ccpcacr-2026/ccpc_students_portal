@@ -170,9 +170,9 @@
             <b>${'★'.repeat(n + 1)} ${esc(t.names[n])}</b>
             <span>${esc(TARGET[t.key] || t.title)}: ${num(goal - t.value)} more ${esc(t.unit)}</span>
             <i class="sz-bar" aria-hidden="true"><i style="width:${Math.min(100, (t.value / goal) * 100).toFixed(1)}%"></i></i>
-          </li>`).join('')}</ul>` : '<div class="sz-card sz-center">You have won all 18 stars!</div>'}
-      <h3 class="sz-h">All badges · ${stars} of 18 ★</h3>
-      <div class="sz-medals">${window.CCPCXpCounter ? window.CCPCXpCounter.badgesHtml(tracks) : ''}</div>`;
+          </li>`).join('')}</ul>` : `<div class="sz-card sz-center">You have won all ${tracks.length * 3} stars!</div>`}
+      <h3 class="sz-h">All badges · ${stars} of ${tracks.length * 3} ★</h3>
+      <div class="sz-medals">${window.CCPCXpCounter ? window.CCPCXpCounter.badgesHtml(tracks, status.awards) : ''}</div>`;
   }
 
   async function loadBadges() {

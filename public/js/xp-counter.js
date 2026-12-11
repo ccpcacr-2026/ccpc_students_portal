@@ -24,9 +24,10 @@
   let info = null, infoAt = 0, infoBusy = false, infoAgain = false, waiting = null;
   let visit = true;   // the next look counts as a visit
 
-  // The crown grows with the number of stars won (18 in all).
+  // The crown grows with the number of stars won. The school sets its crowns in
+  // Study Zone Settings; these are used until the server has sent them.
+  const NO_CROWN = { from: 0, name: 'No crown yet', color: '#94a3b8' };
   const CROWNS = [
-    { from: 0, name: 'No crown yet', color: '#94a3b8' },
     { from: 1, name: 'Bronze Crown', color: '#d97b34' },
     { from: 4, name: 'Silver Crown', color: '#cbd5e1' },
     { from: 7, name: 'Gold Crown', color: '#facc15' },
@@ -36,16 +37,19 @@
   ];
   const ICONS = { xp: '⚡', content: '📚', quizzes: '🎯', questions: '❓', students: '👥', minutes: '⏱️' };
 
+  const iconOf = t => (t.icon ? esc(t.icon) : ICONS[t.key] || '🏅');
   const fmt = n => Math.round(n).toLocaleString('en-US');
   const esc = v => String(v === null || v === undefined ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const signed = n => `${n < 0 ? '−' : '+'}${fmt(Math.abs(n))}`;
   const starsOf = t => t.goals.filter(g => t.value >= g).length;
   const starCount = tracks => tracks.reduce((s, t) => s + starsOf(t), 0);
-  const crownFor = n => CROWNS.reduce((best, c) => (n >= c.from ? c : best), CROWNS[0]);
+  const crownList = () => (info && info.crowns && info.crowns.length ? info.crowns : CROWNS);
+  const crownFor = n => crownList().reduce((best, c) => (n >= c.from ? c : best), NO_CROWN);
+  const colour = c => (/^#[0-9a-f]{6}$/i.test(c) ? c : NO_CROWN.color);
   const stars = n => `<span class="xpb-stars" role="img" aria-label="${n} of 3 stars">${[1, 2, 3].map(i => `<i class="${i <= n ? 'on' : ''}">★</i>`).join('')}</span>`;
   const crownSvg = (color, size) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true" focusable="false" style="flex:none">
-    <path d="M2.6 7.2 7.4 11 12 3.6 16.6 11l4.8-3.8-1.9 11.4h-15z" fill="${color}" stroke="rgba(15,23,42,.55)" stroke-width="1.1" stroke-linejoin="round"/>
-    <rect x="4.5" y="19.6" width="15" height="2.4" rx="1" fill="${color}" stroke="rgba(15,23,42,.55)" stroke-width=".9"/></svg>`;
+    <path d="M2.6 7.2 7.4 11 12 3.6 16.6 11l4.8-3.8-1.9 11.4h-15z" fill="${colour(color)}" stroke="rgba(15,23,42,.55)" stroke-width="1.1" stroke-linejoin="round"/>
+    <rect x="4.5" y="19.6" width="15" height="2.4" rx="1" fill="${colour(color)}" stroke="rgba(15,23,42,.55)" stroke-width=".9"/></svg>`;
 
   const read = key => { try { return localStorage.getItem(key); } catch (_) { return null; } };
   const keep = (key, v) => { try { localStorage.setItem(key, v); } catch (_) { /* private mode */ } };
@@ -117,6 +121,7 @@
     .xpc-wait{padding:30px 0;text-align:center;font-size:13px;font-weight:700;color:#64748b}
 
     .xpb-grid{display:flex;flex-direction:column;gap:8px}
+    [data-awards]{margin-bottom:10px}
     .xpb{display:flex;gap:10px;align-items:center;padding:10px;border-radius:16px;border:2px solid #e2e8f0;background:#fff;color:#1e293b;text-align:left}
     .xpb-medal{flex:none;width:52px;height:52px;border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:24px;
       background:linear-gradient(160deg,#e2e8f0,#cbd5e1);box-shadow:inset 0 -4px 0 rgba(15,23,42,.14);filter:grayscale(1)}
@@ -303,11 +308,17 @@
     try { seen = JSON.parse(read(key)); } catch (_) { /* damaged: start again */ }
     const won = info.tracks.map(t => ({ t, n: starsOf(t) }));
     const fresh = won.filter(w => w.n > ((seen && seen[w.t.key]) || 0));
+    const awards = info.awards || [];
+    const awardKey = `ccpcAwards:${id}`;
+    let told = [];
+    try { told = JSON.parse(read(awardKey)) || []; } catch (_) { /* start again */ }
+    const gifts = awards.filter(a => !told.includes(a.id));
     const now = JSON.stringify(Object.fromEntries(won.map(w => [w.t.key, w.n])));
-    if (!fresh.length) { waiting = null; keep(key, now); return; }
-    const before = seen ? Object.values(seen).reduce((s, n) => s + n, 0) : 0;
+    const giftsNow = JSON.stringify(awards.map(a => a.id));
+    if (!fresh.length && !gifts.length) { waiting = null; keep(key, now); keep(awardKey, giftsNow); return; }
+    const before = seen ? won.reduce((s, w) => s + (seen[w.t.key] || 0), 0) : 0;
     const queued = !!waiting;
-    waiting = { id, key, now, fresh, welcome: !seen, before, after: starCount(info.tracks) };
+    waiting = { id, key, now, awardKey, giftsNow, gifts, fresh, welcome: !seen, before, after: starCount(info.tracks) };
     if (!queued) celebrate();
   }
 
@@ -315,20 +326,22 @@
     if (!waiting) return;
     if (waiting.id !== owner) { waiting = null; return; }
     if (document.querySelector('.xpc-party') || document.visibilityState !== 'visible' || (cfg.busy && cfg.busy())) { setTimeout(celebrate, 3000); return; }
-    const { key, now, fresh, welcome, before, after } = waiting;
+    const { key, now, awardKey, giftsNow, gifts, fresh, welcome, before, after } = waiting;
     waiting = null;
     keep(key, now);   // told once, even if the page is closed straight away
+    keep(awardKey, giftsNow);
     const crown = crownFor(after);
     const upgraded = crown.name !== crownFor(before).name;
+    const onlyGift = !welcome && !fresh.length;
     const party = document.createElement('div');
     party.className = 'xpc-party';
     party.innerHTML = `
       <div class="xpc-prize" role="dialog" aria-modal="true" aria-labelledby="xpc-prize-title">
         <span class="xpc-shine">${crownSvg(crown.color, 84)}</span>
-        <h2 id="xpc-prize-title">${welcome ? 'Your badges are here!' : upgraded ? `${esc(crown.name)}!` : 'New badge!'}</h2>
-        <p>${welcome ? `You already hold ${after} star${after === 1 ? '' : 's'} · ${esc(crown.name)}`
-    : upgraded ? 'Your crown has been upgraded.' : `${after} of 18 stars · ${esc(crown.name)}`}</p>
-        <ul>${fresh.map(({ t, n }) => `<li><span><b>${ICONS[t.key] || '🏅'} ${esc(t.names[n - 1])}</b><small>${esc(t.title)}</small></span>${stars(n)}</li>`).join('')}</ul>
+        <h2 id="xpc-prize-title">${onlyGift ? 'You received an award!' : welcome ? 'Your badges are here!' : upgraded ? `${esc(crown.name)}!` : 'New badge!'}</h2>
+        <p>${onlyGift ? 'Well done.' : welcome ? `You already hold ${after} star${after === 1 ? '' : 's'} · ${esc(crown.name)}`
+    : upgraded ? 'Your crown has been upgraded.' : `${after} of ${info.tracks.length * 3} stars · ${esc(crown.name)}`}</p>
+        <ul>${gifts.map(a => `<li><span><b>${esc(a.icon)} ${esc(a.title)}</b><small>${esc(a.reason || 'Award')}</small></span></li>`).join('')}${fresh.map(({ t, n }) => `<li><span><b>${iconOf(t)} ${esc(t.names[n - 1])}</b><small>${esc(t.title)}</small></span>${stars(n)}</li>`).join('')}</ul>
         <button type="button">Great!</button>
       </div>`;
     const onEsc = e => { if (e.key === 'Escape') close(); };
@@ -339,14 +352,26 @@
     party.querySelector('button').focus();
   }
 
-  function badgesHtml(tracks) {
+  // Badges given by hand. `awards`: [{ title, icon, reason, by, at }]
+  const awardsHtml = awards => (!awards || !awards.length ? '' : `<div class="xpb-grid" data-awards>${awards.map(a => `
+    <div class="xpb s3" data-award="${esc(a.id)}">
+      <span class="xpb-medal" aria-hidden="true">${esc(a.icon)}</span>
+      <span class="xpb-main">
+        <span class="xpb-top"><b>${esc(a.title)}</b></span>
+        <span class="xpb-name">Award</span>
+        ${a.reason ? `<small>${esc(a.reason)}</small>` : ''}
+        <small>${esc(new Date(a.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }))}${a.by ? ` · given by ${esc(a.by)}` : ''}</small>
+      </span>
+    </div>`).join('')}</div>`);
+
+  function badgesHtml(tracks, awards) {
     injectStyle();
-    return `<div class="xpb-grid">${tracks.map(t => {
+    return awardsHtml(awards) + `<div class="xpb-grid">${tracks.map(t => {
       const n = starsOf(t);
       const next = n < 3 ? t.goals[n] : null;
       const part = next === null ? 100 : Math.max(0, Math.min(100, (t.value / next) * 100));
       return `<div class="xpb s${n}" data-track="${esc(t.key)}">
-        <span class="xpb-medal" aria-hidden="true">${ICONS[t.key] || '🏅'}</span>
+        <span class="xpb-medal" aria-hidden="true">${iconOf(t)}</span>
         <span class="xpb-main">
           <span class="xpb-top"><b>${esc(t.title)}</b>${stars(n)}</span>
           <span class="xpb-name">${n ? esc(t.names[n - 1]) : 'No badge yet'}</span>
@@ -443,16 +468,16 @@
     if (!back) return;
     const won = info ? starCount(info.tracks) : 0;
     const crown = crownFor(won);
-    const next = CROWNS.find(c => c.from > won);
+    const next = crownList().find(c => c.from > won);
     back.querySelector('[data-head]').innerHTML = `
       ${crownSvg(crown.color, 52)}
       <div>
         <h2 id="xpc-title">${esc(info ? crown.name : 'Your badges')}</h2>
-        <p><span data-sum>${fmt(total || 0)} XP</span>${info ? ` · ${won} of 18 ★` : ''}${info && info.rank ? ` · rank #${fmt(info.rank.place)}` : ''}</p>
+        <p><span data-sum>${fmt(total || 0)} XP</span>${info ? ` · ${won} of ${info.tracks.length * 3} ★` : ''}${info && info.rank ? ` · rank #${fmt(info.rank.place)}` : ''}</p>
         ${next && info ? `<p>${next.from - won} more ★ for the ${esc(next.name)}</p>` : ''}
       </div>`;
     back.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
-    back.querySelector('.xpc-body').innerHTML = tab === 'badges' ? (info ? badgesHtml(info.tracks) : '<div class="xpc-wait">Loading…</div>')
+    back.querySelector('.xpc-body').innerHTML = tab === 'badges' ? (info ? badgesHtml(info.tracks, info.awards) : '<div class="xpc-wait">Loading…</div>')
       : tab === 'ranks' ? ranksHtml() : tab === 'history' ? historyHtml() : earnHtml();
   }
 

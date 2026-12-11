@@ -174,17 +174,21 @@ const actions = {
   },
   // The crown, stars and section rank shown in the top corner.
   async status(student) {
-    const [goals, stats, board] = await Promise.all([
+    const [goals, stats, extra, board] = await Promise.all([
       sb('badge_goals?audience=eq.student&select=track,title,unit,goal1,goal2,goal3,name1,name2,name3&order=sort.asc'),
       rpc('badge_stats', { p_student: student }),
+      rpc('badge_extra', { p_audience: 'student', p_user: student }),
       rpc('xp_leaderboard', { p_student: student, p_scope: 'section', p_month: false }),
     ]);
     return {
       total: Number(stats.xp) || 0,
-      tracks: goals.map(g => ({
+      tracks: [...goals.map(g => ({
         key: g.track, title: g.title, unit: g.unit, value: Math.floor(Number(stats[g.track]) || 0),
         goals: [g.goal1, g.goal2, g.goal3].map(Number), names: [g.name1, g.name2, g.name3],
-      })),
+      })), ...(extra?.tracks || [])],
+      // the school's own crowns, and badges given by hand
+      crowns: extra?.crowns || [],
+      awards: extra?.awards || [],
       rank: board.me ? { place: board.me.place, of: board.size, among: 'in your section' } : null,
       top: board.top,
     };
