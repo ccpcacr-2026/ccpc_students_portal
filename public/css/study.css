@@ -32,7 +32,10 @@
 .sz-board li { display: flex; align-items: center; gap: 10px; padding: 8px 4px; border-bottom: 1px solid #f1f5f9; }
 .sz-board li:last-child { border-bottom: 0; }
 .sz-board li.me { background: #eef2ff; border-radius: 14px; }
-.sz-board img { width: 38px; height: 38px; border-radius: 50%; object-fit: cover; flex: none; }
+.sz-av { position: relative; flex: none; width: 38px; height: 38px; overflow: hidden; border-radius: 50%; background: #e0e7ff; color: #4338ca; display: flex; align-items: center; justify-content: center; font-weight: 800; }
+.sz-av img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.sz-winner { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
+.sz-winner .sz-av { width: 28px; height: 28px; font-size: .75rem; }
 .sz-board b { display: block; font-weight: 800; overflow-wrap: anywhere; }
 .sz-board small, .sz-months small { color: #64748b; font-weight: 600; }
 .sz-place { flex: none; width: 32px; text-align: center; font-size: 1.15rem; font-weight: 800; font-variant-numeric: tabular-nums; }
@@ -105,3 +108,21 @@
 .sz-still { position: sticky; bottom: 90px; margin-top: 10px; padding: 14px; border-radius: 20px; background: #fefce8; border: 2px solid #facc15; text-align: center; }
 .sz-still[hidden] { display: none; }
 .sz-still b { display: block; font-size: 1.2rem; font-weight: 800; }
+
+/* Badges, levels and targets */
+.sz-levels, .sz-targets { list-style: none; }
+.sz-levels li { display: flex; align-items: center; gap: 10px; padding: 8px 6px; border-radius: 14px; border: 2px solid transparent; color: #94a3b8; }
+.sz-levels li small { font-weight: 800; font-size: .8rem; }
+.sz-levels li.done { color: #166534; }
+.sz-levels li.now { color: #312e81; background: #eef2ff; border-color: #6366f1; }
+.sz-lv { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 12px; background: #e2e8f0; color: #475569; font-weight: 900; }
+.sz-levels li.done .sz-lv { background: #22c55e; color: #fff; }
+.sz-levels li.now .sz-lv { background: #facc15; color: #422006; }
+.sz-targets li { padding: 8px 0; border-bottom: 1px solid #eef2f7; }
+.sz-targets li:last-child { border-bottom: 0; }
+.sz-targets b { display: block; color: #b45309; font-weight: 900; }
+.sz-targets span { display: block; font-size: .85rem; font-weight: 700; color: #475569; }
+.sz-targets .sz-bar { display: block; height: 8px; margin-top: 5px; background: #e2e8f0; border-radius: 99px; overflow: hidden; font-style: normal; }
+.sz-targets .sz-bar i { display: block; height: 100%; background: linear-gradient(90deg, #22c55e, #a3e635); }
+.sz-medals { margin-top: 10px; }
+@media (max-width: 479px) { .sz-tabs { grid-auto-flow: row; grid-template-columns: repeat(3, 1fr); } }

@@ -4,7 +4,7 @@
 // (migration_study_*.sql in ccpc-teachers).
 import { NextResponse } from 'next/server';
 import { verifyQuizToken } from '../../../lib/quiz-token.mjs';
-import { levelFor } from '../../../lib/xp-core.mjs';
+import { levelFor, levelsFor } from '../../../lib/xp-core.mjs';
 import { parseMediaUrl } from '../../../lib/quiz-core.mjs';
 
 export const dynamic = 'force-dynamic';
@@ -160,13 +160,38 @@ const submissionView = r => ({
 });
 
 const actions = {
-  // The number in the top corner.
-  async xp_total(student) {
-    return { total: Number(await rpc('xp_total', { p_student: student })) || 0 };
+  // The number in the top corner. `visit`: the portal was just opened or returned
+  // to (one counts each hour). Also writes anything new into the XP history.
+  async xp_total(student, payload) {
+    const me = { p_audience: 'student', p_user: student };
+    if (payload.visit) await rpc('xp_visit', me);
+    return { total: Number(await rpc('xp_sync', me)) || 0 };
+  },
+  async history(student) {
+    const me = { p_audience: 'student', p_user: student };
+    await rpc('xp_sync', me);
+    return { rows: await rpc('xp_history', me) };
+  },
+  // The crown, stars and section rank shown in the top corner.
+  async status(student) {
+    const [goals, stats, board] = await Promise.all([
+      sb('badge_goals?audience=eq.student&select=track,title,unit,goal1,goal2,goal3,name1,name2,name3&order=sort.asc'),
+      rpc('badge_stats', { p_student: student }),
+      rpc('xp_leaderboard', { p_student: student, p_scope: 'section', p_month: false }),
+    ]);
+    return {
+      total: Number(stats.xp) || 0,
+      tracks: goals.map(g => ({
+        key: g.track, title: g.title, unit: g.unit, value: Math.floor(Number(stats[g.track]) || 0),
+        goals: [g.goal1, g.goal2, g.goal3].map(Number), names: [g.name1, g.name2, g.name3],
+      })),
+      rank: board.me ? { place: board.me.place, of: board.size, among: 'in your section' } : null,
+      top: board.top,
+    };
   },
   async get_xp(student) {
     const xp = await rpc('xp_summary', { p_student: student });
-    return { ...xp, level: levelFor(xp.total) };
+    return { ...xp, level: levelFor(xp.total), levels: levelsFor('student') };
   },
   async get_ranks(student, payload) {
     const scope = scopeOf(payload.scope);
@@ -186,7 +211,7 @@ const actions = {
   },
 
   async my_cards(student) {
-    const rows = await sb(`submissions?student_id=eq.${enc(student)}&select=*&order=created_at.desc,id.desc&limit=50`);
+    const rows = await sb(`submissions?student_id=eq.${enc(student)}&author_type=eq.student&select=*&order=created_at.desc,id.desc&limit=50`);
     return { items: rows.map(submissionView), max_waiting: MAX_WAITING };
   },
 
@@ -194,7 +219,7 @@ const actions = {
     const me = await profileOf(student);
     let previous = null;
     if (payload.id) {
-      [previous] = await sb(`submissions?id=eq.${Number(payload.id) || 0}&student_id=eq.${enc(student)}&select=*`);
+      [previous] = await sb(`submissions?id=eq.${Number(payload.id) || 0}&student_id=eq.${enc(student)}&author_type=eq.student&select=*`);
       if (!previous || (previous.card_status !== 'returned' && previous.question_status !== 'returned')) {
         throw new Refusal('This one cannot be changed any more.');
       }
@@ -202,7 +227,7 @@ const actions = {
     const tags = tagsFrom(payload);
     const teacher = await chosenTeacher(payload.teacher_id, tags, me);
 
-    const waiting = await sb(`submissions?student_id=eq.${enc(student)}&${WAITING}&select=id`);
+    const waiting = await sb(`submissions?student_id=eq.${enc(student)}&author_type=eq.student&${WAITING}&select=id`);
     if (waiting.filter(r => r.id !== previous?.id).length >= MAX_WAITING) {
       throw new Refusal(`You already have ${MAX_WAITING} waiting for a teacher. Wait until one is checked.`);
     }
@@ -267,7 +292,7 @@ const actions = {
     const me = await profileOf(student);
     const filters = ['subject', 'chapter', 'topic'].map(k => `${k}=eq.${enc(String(payload[k] ?? ''))}`).join('&');
     const [rows, views] = await Promise.all([
-      sb(`submissions?card_status=eq.approved&class_name=eq.${enc(me.class || '')}&${filters}&select=id,student_id,student_name,student_section,card&order=id.asc&limit=200`),
+      sb(`submissions?card_status=eq.approved&class_name=eq.${enc(me.class || '')}&${filters}&select=id,author_type,student_id,student_name,student_section,card&order=id.asc&limit=200`),
       sbAll(`card_views?student_id=eq.${enc(student)}&studied_at=not.is.null&select=card_id&order=card_id.asc`),
     ]);
     const done = new Set(views.map(v => v.card_id));
@@ -275,7 +300,11 @@ const actions = {
     // The related question is never sent.
     const rank = c => (c.studied ? 2 : c.mine ? 1 : 0);
     return {
-      cards: rows.map(r => ({ id: r.id, ...r.card, by: r.student_name, mine: r.student_id === student, studied: done.has(r.id) }))
+      cards: rows.map(r => ({
+        id: r.id, ...r.card, studied: done.has(r.id),
+        by: r.author_type === 'teacher' ? `${r.student_name} (teacher)` : r.student_name,
+        mine: r.author_type !== 'teacher' && r.student_id === student,
+      }))
         .sort((a, b) => rank(a) - rank(b)),
     };
   },

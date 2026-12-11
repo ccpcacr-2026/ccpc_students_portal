@@ -237,16 +237,27 @@ function _extractAdjustment(rawSubject) {
 // students can post/reply too, a student (author_id = 'student:<id>',
 // resolved against this app's own student.students_data). Splits the id
 // list by that prefix and resolves each half against its own table.
-async function _resolveAuthorNames(authorIds) {
+// Also fills photoById and subById (profile picture, and the line under the
+// name: class-section-roll or designation), when asked. Basic details only.
+async function _resolveAuthorNames(authorIds, photoById = {}, subById = {}) {
   const nameById = {};
   const studentIds = authorIds.filter(id => id.startsWith('student:')).map(id => id.slice('student:'.length));
   const teacherIds = authorIds.filter(id => !id.startsWith('student:'));
   const [profiles, students] = await Promise.all([
-    teacherIds.length ? sb(`users_profile?teacher_id=in.(${teacherIds.map(encodeURIComponent).join(',')})&select=teacher_id,full_name`, 'GET', null, { 'Accept-Profile': 'teacher_staff', 'Content-Profile': 'teacher_staff' }) : [],
-    studentIds.length ? sb(`students_data?student_id=in.(${studentIds.map(encodeURIComponent).join(',')})&select=student_id,student_name`) : [],
+    teacherIds.length ? sb(`users_profile?teacher_id=in.(${teacherIds.map(encodeURIComponent).join(',')})&select=teacher_id,full_name,photo_url,designation`, 'GET', null, { 'Accept-Profile': 'teacher_staff', 'Content-Profile': 'teacher_staff' }) : [],
+    studentIds.length ? sb(`students_data?student_id=in.(${studentIds.map(encodeURIComponent).join(',')})&select=student_id,student_name,photo,class,section,roll`) : [],
   ]);
-  if (Array.isArray(profiles)) profiles.forEach(p => { nameById[p.teacher_id] = p.full_name; });
-  if (Array.isArray(students)) students.forEach(s => { nameById['student:' + s.student_id] = s.student_name; });
+  if (Array.isArray(profiles)) profiles.forEach(p => {
+    nameById[p.teacher_id] = p.full_name;
+    photoById[p.teacher_id] = p.photo_url || null;
+    subById[p.teacher_id] = p.designation || 'Teacher';
+  });
+  if (Array.isArray(students)) students.forEach(s => {
+    const key = 'student:' + s.student_id;
+    nameById[key] = s.student_name;
+    photoById[key] = s.photo || null;
+    subById[key] = [s.class, s.section, s.roll].filter(v => v && v !== '--').join('-');
+  });
   return nameById;
 }
 
@@ -891,8 +902,9 @@ export async function POST(req) {
       return true; // 'class' mode — every section
     });
     if (!visible.length) return NextResponse.json({ result: 'success', posts: [] });
-    const nameById = await _resolveAuthorNames([...new Set(visible.map(p => p.author_id))]);
-    visible.forEach(p => { p.author_name = nameById[p.author_id] || p.author_id; });
+    const photoById = {}, subById = {};
+    const nameById = await _resolveAuthorNames([...new Set(visible.map(p => p.author_id))], photoById, subById);
+    visible.forEach(p => { p.author_name = nameById[p.author_id] || p.author_id; p.author_photo = photoById[p.author_id] || null; p.author_sub = subById[p.author_id] || null; });
     return NextResponse.json({ result: 'success', posts: visible });
   }
 
@@ -934,8 +946,9 @@ export async function POST(req) {
     if (rows?.error) return NextResponse.json({ result: 'error', message: rows.error });
     const list = Array.isArray(rows) ? rows : [];
     if (!list.length) return NextResponse.json({ result: 'success', replies: [] });
-    const nameById = await _resolveAuthorNames([...new Set(list.map(r => r.author_id))]);
-    list.forEach(r => { r.author_name = nameById[r.author_id] || r.author_id; });
+    const photoById = {}, subById = {};
+    const nameById = await _resolveAuthorNames([...new Set(list.map(r => r.author_id))], photoById, subById);
+    list.forEach(r => { r.author_name = nameById[r.author_id] || r.author_id; r.author_photo = photoById[r.author_id] || null; r.author_sub = subById[r.author_id] || null; });
     return NextResponse.json({ result: 'success', replies: list });
   }
 
@@ -1037,10 +1050,18 @@ export async function POST(req) {
   // from ccpc-teachers' Clubs module. Not sensitive, same trust level as
   // every other read in this file.
   if (action === 'get_club_notices') {
-    const { club_id } = payload;
+    const { club_id, student_id } = payload;
     if (!club_id) return NextResponse.json({ result: 'error', message: 'club_id required.' });
+    // A student sees notices for the whole club and for their own branch.
+    let branchId = null;
+    if (student_id) {
+      const rows = await sb(`club_memberships?student_id=eq.${encodeURIComponent(student_id)}&select=club_id,branch_id`);
+      const mine = Array.isArray(rows) && rows[0];
+      if (mine && String(mine.club_id) === String(club_id)) branchId = mine.branch_id;
+    }
+    const scope = branchId ? `&or=(branch_id.is.null,branch_id.eq.${encodeURIComponent(branchId)})` : '&branch_id=is.null';
     const notices = await sb(
-      `club_notices?club_id=eq.${encodeURIComponent(club_id)}&select=id,message,created_at&order=created_at.desc&limit=20`,
+      `club_notices?club_id=eq.${encodeURIComponent(club_id)}${scope}&select=id,message,created_at,branch_id&order=created_at.desc&limit=20`,
       'GET', null, TEACHER_STAFF_HEADERS
     );
     return NextResponse.json({ result: 'success', notices: Array.isArray(notices) ? notices : [] });

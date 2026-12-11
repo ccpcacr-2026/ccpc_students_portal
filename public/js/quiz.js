@@ -954,11 +954,12 @@
   function renderBoard(res) {
     const value = r => (res.rank_by === 'points' ? `${r.points.toLocaleString('en-US')} pts` : `${Math.round(r.percent)}%`);
     const initials = name => String(name || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
-    const face = r => (safePhoto(r.photo) ? `<img src="${esc(safePhoto(r.photo))}" alt="">` : `<span>${esc(initials(r.name))}</span>`);
+    // a picture that does not load gives way to the initials
+    const face = r => (safePhoto(r.photo) ? `<img src="${esc(safePhoto(r.photo))}" alt="" data-i="${esc(initials(r.name))}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{textContent:this.dataset.i}))">` : `<span>${esc(initials(r.name))}</span>`);
     const top = res.rows.slice(0, 3);
     const order = [top[1], top[0], top[2]].filter(Boolean);
     const medal = ['🥇', '🥈', '🥉'];
-    const line = r => `<li class="${r.me ? 'me' : ''}"><b class="cq-rank">${r.rank}</b><span class="cq-grow">${esc(r.name)}${r.me ? ' (you)' : ''}<small>${esc(r.section || '')} · ${clock(r.time_taken_sec)}</small></span><b>${value(r)}</b></li>`;
+    const line = r => `<li class="${r.me ? 'me' : ''}"><b class="cq-rank">${r.rank}</b><span class="cq-av" aria-hidden="true">${esc(initials(r.name))}${safePhoto(r.photo) ? `<img src="${esc(safePhoto(r.photo))}" alt="" loading="lazy" onerror="this.remove()">` : ''}</span><span class="cq-grow">${esc(r.name)}${r.me ? ' (you)' : ''}<small>${esc(r.section || '')} · ${clock(r.time_taken_sec)}</small></span><b>${value(r)}</b></li>`;
     stage.innerHTML = `
       <div class="cq-top"><button type="button" class="cq-round" data-a="back" aria-label="Back">‹</button><b class="cq-grow">🏆 Leaderboard</b>${res.live ? '<span class="cq-chip light">● Live</span>' : ''}</div>
       <div class="cq-podium">${order.map(r => `

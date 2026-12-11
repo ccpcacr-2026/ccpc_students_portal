@@ -38,8 +38,8 @@
     <link href="/css/forms.css" rel="stylesheet">
     <link href="/css/bus-tracking.css" rel="stylesheet">
     <link href="/css/attendance.css" rel="stylesheet">
-    <link href="/css/quiz.css?v=2" rel="stylesheet">
-    <link href="/css/study.css?v=4" rel="stylesheet">
+    <link href="/css/quiz.css?v=3" rel="stylesheet">
+    <link href="/css/study.css?v=5" rel="stylesheet">
     <style>
         @media print {
             body * { visibility: hidden; }
@@ -380,7 +380,7 @@
         }
 
         .sidebar-brand-text .t1 { font-size: 0.8rem; font-weight: 900; color: #fff; letter-spacing: 0.01em; line-height: 1.2; }
-        .sidebar-brand-text .t2 { font-size: 0.6rem; font-weight: 600; color: rgba(255,255,255,0.38); letter-spacing: 0.04em; }
+        .sidebar-brand-text .t2 { font-size: 0.76rem; font-weight: 800; color: #6ee7b7; letter-spacing: 0.01em; }
 
         .sidebar-nav-list { padding: 16px 12px; flex: 1; overflow-y: auto; }
         .sidebar-nav-list::-webkit-scrollbar { width: 3px; }
@@ -426,6 +426,22 @@
         }
 
         @media (max-width: 991px) { .mobile-header { display: flex; } }
+
+        /* page name on the left; XP pill, messages and alerts on the right */
+        .mh-title { flex: 1; min-width: 0; line-height: 1.2; }
+        .mh-app { font-size: 0.6rem; font-weight: 800; color: var(--text-3); letter-spacing: 0.05em; text-transform: uppercase; white-space: nowrap; overflow: hidden; }
+        .mh-page { font-size: 0.9rem; font-weight: 900; color: var(--primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .mh-right { display: flex; align-items: center; gap: 6px; flex: none; }
+        #xpSlotPhone { display: flex; align-items: center; }
+        @media (max-width: 479px) {
+            .mobile-header { gap: 8px !important; padding-left: 10px !important; }
+            .mobile-header .institute-logo-container { display: none !important; }
+            .mh-right { gap: 4px; }
+        }
+        @media (max-width: 359px) {
+            .mh-right > button { width: 30px !important; }
+            .mh-app { display: none; }
+        }
 
         /* ── Bottom Nav ──────────────────────────────── */
         .bottom-nav {
@@ -814,11 +830,12 @@
         <div class="institute-logo-container" style="width:40px;height:40px;border-radius:11px;flex-shrink:0">
             <img id="mobile-logo" class="institute-logo-img" alt="Logo">
         </div>
-        <div>
-            <div style="font-size:0.78rem;font-weight:900;color:var(--primary);letter-spacing:0.01em;line-height:1.2">CCPC Portal</div>
-            <div style="font-size:0.58rem;font-weight:700;color:var(--text-3);letter-spacing:0.05em;text-transform:uppercase">Student Information System</div>
+        <div class="mh-title">
+            <div class="mh-app">CCPC Portal</div>
+            <div class="mh-page" data-page-name>Home</div>
         </div>
-        <div style="margin-left:auto;display:flex;gap:8px">
+        <div class="mh-right">
+            <span id="xpSlotPhone"></span>
             <button onclick="switchTab('student-messages')" style="position:relative;width:34px;height:34px;border-radius:10px;border:none;background:var(--p-surface,rgba(0,0,0,0.05));color:var(--primary);display:flex;align-items:center;justify-content:center">
                 <i class="bi bi-envelope-fill"></i>
                 <span id="headerMsgBadge" class="hidden" style="position:absolute;top:-3px;right:-3px;min-width:16px;height:16px;padding:0 3px;border-radius:8px;background:#ef4444;color:#fff;font-size:0.6rem;font-weight:800;line-height:16px;text-align:center"></span>
@@ -839,7 +856,7 @@
                 </div>
                 <div class="sidebar-brand-text">
                     <div class="t1">CCPC Portal</div>
-                    <div class="t2">Student Information System</div>
+                    <div class="t2" data-page-name>Home</div>
                 </div>
             </div>
             <div id="sidebar-student-card" class="sidebar-student-card">
@@ -3613,10 +3630,10 @@
                 el.innerHTML = posts.map(p => `
                     <div class="wallet-stat-card mb-2" id="forum-post-${p.id}" style="text-align:left">
                         <div class="d-flex align-items-center gap-2 mb-1">
-                            <div style="width:28px;height:28px;border-radius:50%;background:var(--p-primary);color:var(--p-surface);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:0.75rem;flex-shrink:0">${cantEsc((p.author_name || '?').charAt(0))}</div>
+                            ${forumAvatar(p, 32)}
                             <div>
-                                <div style="font-weight:800;font-size:0.8rem">${cantEsc(p.author_name || '')}</div>
-                                <div class="wallet-stat-label">${_notifTimeAgo(p.created_at)}</div>
+                                <div ${forumAuthorAttrs(p)} style="font-weight:800;font-size:0.8rem;cursor:pointer">${cantEsc(p.author_name || '')}</div>
+                                <div class="wallet-stat-label">${p.author_sub ? cantEsc(p.author_sub) + ' · ' : ''}${_notifTimeAgo(p.created_at)}</div>
                             </div>
                         </div>
                         ${p.body ? `<div style="font-size:0.85rem;white-space:pre-wrap">${cantEsc(p.body)}</div>` : ''}
@@ -3625,6 +3642,45 @@
                         <div id="forum-replies-${p.id}" style="display:none;margin-top:8px;padding-left:12px;border-left:2px solid rgba(0,0,0,0.06)"></div>
                     </div>`).join('');
             } catch (e) { el.innerHTML = '<p class="text-muted small">Could not load the forum.</p>'; }
+        }
+
+        // What makes a name or picture open the writer's card.
+        function forumAuthorAttrs(row) {
+            return `role="button" tabindex="0" onclick="forumShowAuthor(this)" onkeydown="if(event.key==='Enter')this.click()" data-name="${cantEsc(row.author_name || '')}" data-photo="${cantEsc(row.author_photo || '')}" data-sub="${cantEsc(row.author_sub || '')}"`;
+        }
+
+        // Basic details only: the picture, the name and class-section-roll or designation.
+        function forumShowAuthor(el) {
+            const d = el.dataset;
+            const src = /^https?:\/\//i.test(d.photo || '') ? d.photo : '';
+            document.getElementById('forum-author-card')?.remove();
+            const box = document.createElement('div');
+            box.id = 'forum-author-card';
+            box.style.cssText = 'position:fixed;inset:0;z-index:2000;display:flex;align-items:center;justify-content:center;background:rgba(15,23,42,.72);padding:16px';
+            const letter = `<div style="padding:36px 0;background:var(--p-primary);color:var(--p-surface);font-size:3.5rem;font-weight:800">${cantEsc((d.name || '?').charAt(0))}</div>`;
+            box.innerHTML = `<div role="dialog" aria-modal="true" style="width:100%;max-width:360px;max-height:100%;overflow-y:auto;background:var(--p-surface);border-radius:22px;text-align:center">
+                ${src ? `<img src="${cantEsc(src)}" alt="Photo of ${cantEsc(d.name)}" style="width:100%;max-height:60vh;object-fit:contain;background:#f1f5f9">` : letter}
+                <div style="padding:14px">
+                    <div style="font-weight:800;font-size:1rem;overflow-wrap:anywhere">${cantEsc(d.name)}</div>
+                    <div style="font-size:0.85rem;font-weight:700;color:var(--p-ink-dim);margin-top:2px">${cantEsc(d.sub || '')}</div>
+                    ${src ? `<a href="${cantEsc(src)}" target="_blank" rel="noopener" style="display:block;margin-top:10px;font-size:0.8rem;font-weight:800;color:var(--p-primary)">Open full photo</a>` : ''}
+                    <button type="button" data-close class="btn w-100 mt-3" style="border-radius:12px;font-weight:800;background:#f1f5f9">Close</button>
+                </div>
+            </div>`;
+            const img = box.querySelector('img');
+            if (img) img.onerror = () => { img.outerHTML = letter; };
+            const close = () => { box.remove(); document.removeEventListener('keydown', onKey); };
+            const onKey = e => { if (e.key === 'Escape') close(); };
+            box.addEventListener('click', e => { if (e.target === box || e.target.closest('[data-close]')) close(); });
+            document.addEventListener('keydown', onKey);
+            document.body.appendChild(box);
+        }
+
+        // The picture beside a name: the profile photo over the first letter, which
+        // stays when there is no photo or it does not load.
+        function forumAvatar(row, size) {
+            const src = /^https?:\/\//i.test(row.author_photo || '') ? row.author_photo : '';
+            return `<div ${forumAuthorAttrs(row)} aria-label="About ${cantEsc(row.author_name || '')}" style="cursor:pointer;position:relative;overflow:hidden;width:${size}px;height:${size}px;border-radius:50%;background:var(--p-primary);color:var(--p-surface);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:${Math.round(size * 0.42)}px;flex-shrink:0">${cantEsc((row.author_name || '?').charAt(0))}${src ? `<img src="${cantEsc(src)}" alt="" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover" onerror="this.remove()">` : ''}</div>`;
         }
 
         async function postStudentForumMessage() {
@@ -3654,7 +3710,7 @@
                 const replies = (r && r.result === 'success') ? (r.replies || []) : [];
                 box.innerHTML = `
                     <div class="d-flex flex-column gap-2">
-                        ${replies.map(rp => `<div><span style="font-weight:800;font-size:0.78rem">${cantEsc(rp.author_name || '')}</span> <span style="font-size:0.78rem;color:var(--p-ink-dim)">${cantEsc(rp.body || '')}</span></div>`).join('') || '<p style="font-size:0.78rem;color:var(--p-ink-dim);margin:0">No replies yet</p>'}
+                        ${replies.map(rp => `<div class="d-flex align-items-start gap-2">${forumAvatar(rp, 24)}<div style="min-width:0;overflow-wrap:anywhere"><span ${forumAuthorAttrs(rp)} style="font-weight:800;font-size:0.78rem;cursor:pointer">${cantEsc(rp.author_name || '')}</span> <span style="font-size:0.68rem;color:var(--p-ink-dim)">${cantEsc(rp.author_sub || '')}</span><div style="font-size:0.78rem;color:var(--p-ink-dim)">${cantEsc(rp.body || '')}</div></div></div>`).join('') || '<p style="font-size:0.78rem;color:var(--p-ink-dim);margin:0">No replies yet</p>'}
                     </div>
                     <div class="d-flex gap-2 mt-2">
                         <input type="text" class="form-control form-control-sm" placeholder="Write a reply…" style="border-radius:12px" onkeydown="if(event.key==='Enter'){sendForumReply(${postId}, this);}">
@@ -4235,7 +4291,7 @@
             if (!el) return;
             const clubId = _clubInfo && _clubInfo.current_club_id;
             if (!clubId) { el.innerHTML = ''; return; }
-            portalFetch('get_club_notices', { club_id: clubId }).then(res => {
+            portalFetch('get_club_notices', { club_id: clubId, student_id: loggedInStudent && loggedInStudent.student_id }).then(res => {
                 const notices = (res && res.result === 'success' && res.notices) || [];
                 if (!notices.length) { el.innerHTML = ''; return; }
                 el.innerHTML = `
@@ -4243,6 +4299,7 @@
                         <h2 class="h6 section-title mb-2"><i class="bi bi-megaphone-fill text-primary me-1"></i>Club Notices</h2>
                         ${notices.map(n => `
                             <div class="pb-2 mb-2 border-bottom">
+                                <span class="badge rounded-pill mb-1 ${n.branch_id ? 'text-bg-primary' : 'text-bg-secondary'}" style="font-size:0.6rem">${n.branch_id ? 'Your branch' : 'Whole club'}</span>
                                 <p class="small mb-0" style="font-size:0.78rem">${_escClubText(n.message)}</p>
                                 <p class="small text-muted mb-0" style="font-size:0.68rem">${new Date(n.created_at).toLocaleString()}</p>
                             </div>`).join('')}
@@ -4314,6 +4371,7 @@
                 const infoEl = document.getElementById('club-self-assign-info');
                 if (infoEl) infoEl.innerHTML = _clubInfoCardHtml((_clubInfo.clubs || []).find(c => String(c.id) === String(res.club_id)));
                 if (document.getElementById('hub-profile-card')) renderProfilePane(false);
+                _loadClubNotices();
                 if (typeof showToast === 'function') showToast('Club updated', 'success');
             }).catch(() => { if (typeof showToast === 'function') showToast('Network error while saving', 'error'); });
         }
@@ -8899,10 +8957,11 @@
     <script src="/js/bus-tracking.js?v=3"></script>
     <script src="/js/attendance-dashboard.js"></script>
     <script src="/js/announcements-feed.js"></script>
-    <script src="/js/xp-counter.js?v=1"></script>
-    <script src="/js/quiz.js?v=2"></script>
+    <script src="/js/xp-counter.js?v=3"></script>
+    <script src="/js/quiz.js?v=3"></script>
     <script src="/js/study-cards.js?v=2"></script>
     <script src="/js/study-library.js?v=1"></script>
-    <script src="/js/study.js?v=5"></script>
+    <script src="/js/study.js?v=7"></script>
+    <script src="/js/page-name.js?v=1"></script>
 </body>
 </html>

@@ -1,5 +1,5 @@
 // Study Zone: the XP jar on top, then Quizzes (js/quiz.js), Flashcards and Create
-// (js/study-cards.js), Library (js/study-library.js) and Ranks.
+// (js/study-cards.js), Library (js/study-library.js), Badges and Ranks.
 (function () {
   'use strict';
 
@@ -7,6 +7,8 @@
   const num = v => Math.round(Number(v) || 0).toLocaleString('en-US');
   const safePhoto = v => (/^(https?:|data:image\/)/i.test(String(v || '')) ? String(v) : '');
   const MEDALS = ['🥇', '🥈', '🥉'];
+  // The profile picture over the first letter, which stays if there is none.
+  const face = r => `<span class="sz-av" aria-hidden="true">${esc(String(r.name || '?').charAt(0))}${safePhoto(r.photo) ? `<img src="${esc(safePhoto(r.photo))}" alt="" loading="lazy" onerror="this.remove()">` : ''}</span>`;
 
   let pane = null;
   let section = 'quizzes';
@@ -16,7 +18,7 @@
   let wing = 'School';
   let seq = 0;
 
-  const READS = new Set(['xp_total', 'get_xp', 'get_ranks', 'get_winners']);
+  const READS = new Set(['xp_total', 'status', 'get_xp', 'get_ranks', 'get_winners', 'history']);
 
   async function request(action, payload = {}) {
     let json;
@@ -91,7 +93,7 @@
 
   const scopes = () => [['section', 'Section'], ['class', 'Class'], ['wing', wing], ['all', 'Institution']];
   const chips = (name, list, current) => `<div class="sz-chips" role="group">${list.map(([v, label]) => `<button type="button" data-${name}="${v}" aria-pressed="${v === current}" class="${v === current ? 'on' : ''}">${esc(label)}</button>`).join('')}</div>`;
-  const seat = r => [r.class, r.section].filter(Boolean).join(' ');
+  const seat = r => [r.class, r.section, r.roll].filter(v => v && v !== '--').join('-');
 
   function rankFrame(body) {
     return `${chips('scope', scopes(), scope)}${chips('period', [['all', 'All time'], ['month', 'This month']], period)}${body}`;
@@ -113,13 +115,13 @@
       const rows = (board.top || []).map(r => `
         <li class="${r.me ? 'me' : ''}">
           <span class="sz-place">${r.place <= 3 ? MEDALS[r.place - 1] : r.place}</span>
-          ${r.place <= 3 && safePhoto(r.photo) ? `<img src="${esc(safePhoto(r.photo))}" alt="" loading="lazy">` : ''}
+          ${face(r)}
           <span class="sz-grow"><b>${esc(r.name)}${r.me ? ' (you)' : ''}</b><small>${esc(seat(r))}</small></span>
           <b class="sz-xp">${num(r.xp)}</b>
         </li>`).join('');
       const months = (past.months || []).map(m => `
         <li><b>${esc(new Date(`${m.month}-01T00:00:00`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }))}</b>
-        <span>${m.winners.map(w => `${MEDALS[w.place - 1] || ''} ${esc(w.name)} <small>${esc(seat(w))} · ${num(w.xp)}</small>`).join('<br>')}</span></li>`).join('');
+        <span>${m.winners.map(w => `<span class="sz-winner">${MEDALS[w.place - 1] || ''} ${face(w)} <span>${esc(w.name)} <small>${esc(seat(w))} · ${num(w.xp)}</small></span></span>`).join('')}</span></li>`).join('');
       box.innerHTML = rankFrame(`
         <div class="sz-card sz-mine"><span>Your rank</span><b>#${me.place}</b><small>of ${num(board.size)} · ${num(me.xp)} XP${period === 'month' ? ' this month' : ''}</small></div>
         ${rows ? `<ol class="sz-card sz-board">${rows}</ol>` : `<div class="sz-card sz-center">Nobody has earned XP here ${period === 'month' ? 'this month' : 'yet'}. Be the first!</div>`}
@@ -127,6 +129,61 @@
     } catch (err) {
       if (mine !== seq || !box.isConnected) return;
       box.innerHTML = rankFrame(`<div class="sz-card sz-center">${esc(err.message)}<button type="button" class="sz-btn" data-retry-ranks>Try again</button></div>`);
+    }
+  }
+
+  // ── Badges, levels and targets ────────────────────────────────────────────
+
+  // What to do for each badge measure.
+  const TARGET = {
+    xp: 'Earn XP', content: 'Get your flashcards and materials approved', quizzes: 'Take different quizzes',
+    questions: 'Get your questions approved', students: 'Have classmates study what you made', minutes: 'Minutes classmates spend on what you made',
+  };
+  const won = t => t.goals.filter(g => t.value >= g).length;
+
+  function badgesPage(status) {
+    const tracks = status.tracks;
+    const stars = tracks.reduce((s, t) => s + won(t), 0);
+    // the three goals nearest to being reached
+    const next = tracks.filter(t => won(t) < 3)
+      .map(t => ({ t, n: won(t), goal: t.goals[won(t)] }))
+      .sort((a, b) => b.t.value / b.goal - a.t.value / a.goal)
+      .slice(0, 3);
+    const level = jar && jar.level;
+    return `
+      ${jar && jar.levels ? `
+        <h3 class="sz-h">Your level</h3>
+        <ol class="sz-card sz-levels">${jar.levels.map(l => {
+    const state = l.number < level.number ? 'done' : l.number === level.number ? 'now' : '';
+    return `<li class="${state}"${state === 'now' ? ' aria-current="step"' : ''}>
+            <span class="sz-lv" aria-hidden="true">${state === 'done' ? '✓' : l.number}</span>
+            <b class="sz-grow">${esc(l.name)}</b>
+            <small>${state === 'now' ? 'You are here' : state === 'done' ? 'Reached' : `${num(l.from - jar.total)} XP to go`}</small>
+          </li>`;
+  }).join('')}</ol>` : ''}
+      ${next.length ? `
+        <h3 class="sz-h">Your next targets</h3>
+        <ul class="sz-card sz-targets">${next.map(({ t, n, goal }) => `
+          <li>
+            <b>${'★'.repeat(n + 1)} ${esc(t.names[n])}</b>
+            <span>${esc(TARGET[t.key] || t.title)}: ${num(goal - t.value)} more ${esc(t.unit)}</span>
+            <i class="sz-bar" aria-hidden="true"><i style="width:${Math.min(100, (t.value / goal) * 100).toFixed(1)}%"></i></i>
+          </li>`).join('')}</ul>` : '<div class="sz-card sz-center">You have won all 18 stars!</div>'}
+      <h3 class="sz-h">All badges · ${stars} of 18 ★</h3>
+      <div class="sz-medals">${window.CCPCXpCounter ? window.CCPCXpCounter.badgesHtml(tracks) : ''}</div>`;
+  }
+
+  async function loadBadges() {
+    const box = pane && pane.querySelector('[data-body="badges"]');
+    if (!box) return;
+    if (!box.firstElementChild) box.innerHTML = '<div class="sz-card sz-center"><span class="cq-spin"></span></div>';
+    try {
+      const [status, xp] = await Promise.all([request('status'), request('get_xp')]);
+      if (!box.isConnected) return;
+      jar = xp;
+      box.innerHTML = badgesPage(status);
+    } catch (err) {
+      if (box.isConnected) box.innerHTML = `<div class="sz-card sz-center">${esc(err.message)}<button type="button" class="sz-btn" data-retry-badges>Try again</button></div>`;
     }
   }
 
@@ -143,6 +200,7 @@
     if (window.CCPCCards && section !== 'cards') window.CCPCCards.pause();
     if (window.CCPCLibrary && section !== 'library') window.CCPCLibrary.pause();
     if (section === 'ranks') loadRanks();
+    else if (section === 'badges') loadBadges();
     else if (section === 'library') window.CCPCLibrary && window.CCPCLibrary.mount(body, request);
     else if (section === 'cards') window.CCPCCards && window.CCPCCards.study(body, request);
     else if (section === 'create') window.CCPCCards && window.CCPCCards.create(body, request);
@@ -150,11 +208,12 @@
   }
 
   function onClick(e) {
-    const t = e.target.closest('[data-section], [data-scope], [data-period], [data-how], [data-retry-ranks]');
+    const t = e.target.closest('[data-section], [data-scope], [data-period], [data-how], [data-retry-ranks], [data-retry-badges]');
     if (!t) return;
     if (t.dataset.section) show(t.dataset.section);
     else if (t.dataset.scope) { scope = t.dataset.scope; loadRanks(); }
     else if (t.dataset.period) { period = t.dataset.period; loadRanks(); }
+    else if (t.hasAttribute('data-retry-badges')) loadBadges();
     else if (t.hasAttribute('data-how')) { const rules = pane.querySelector('.sz-rules'); rules.hidden = !rules.hidden; }
     else loadRanks();
   }
@@ -169,12 +228,14 @@
           <button type="button" role="tab" data-section="cards"><i aria-hidden="true">🃏</i> Cards</button>
           <button type="button" role="tab" data-section="library"><i aria-hidden="true">📚</i> Library</button>
           <button type="button" role="tab" data-section="create"><i aria-hidden="true">✍️</i> Create</button>
+          <button type="button" role="tab" data-section="badges"><i aria-hidden="true">🏅</i> Badges</button>
           <button type="button" role="tab" data-section="ranks"><i aria-hidden="true">🏆</i> Ranks</button>
         </div>
         <div data-body="quizzes"></div>
         <div data-body="cards" hidden></div>
         <div data-body="library" hidden></div>
         <div data-body="create" hidden></div>
+        <div data-body="badges" hidden></div>
         <div data-body="ranks" hidden></div>
       </div>`;
       el.addEventListener('click', onClick);
@@ -189,7 +250,11 @@
     if (window.CCPCXpCounter) window.CCPCXpCounter.soon();
   });
   // The top-corner badge saw a change: keep the jar in step.
-  window.addEventListener('ccpc:xp', () => { if (pane && pane.isConnected) loadJar(); });
+  window.addEventListener('ccpc:xp', () => {
+    if (!pane || !pane.isConnected) return;
+    loadJar();
+    if (section === 'badges') loadBadges();
+  });
 
   // ── The badge in the top corner (js/xp-counter.js) ────────────────────────
 
@@ -201,9 +266,15 @@
     material_approved: 'Study Zone → Create → PDF or video. Your teacher approves it.',
     card_viewed: 'Study Zone → Cards. Read a card you have not studied for 5 seconds.',
     card_studied_by_other: 'Each time a classmate studies your approved card.',
+    material_studied_by_other: 'Each classmate who spends a minute on your approved material.',
+    question_used: 'Each quiz a teacher builds with your approved question.',
     study_minute: 'Study Zone → Library. Read or watch; idle time does not count.',
     daily_first: 'Take a quiz, study a card or read for a minute, once a day.',
     streak_7: 'Study every day for a week.',
+    visit: 'Open or come back to the portal. One visit counts each hour.',
+    forum: 'Write a post or a reply on the forum.',
+    record: 'Reply on a diary entry, or submit a group form.',
+    profile: 'Every filled detail on your profile and its forms. Changing a value adds nothing.',
   };
 
   // The signed-in student's id, read from the sign-in pass.
@@ -216,7 +287,13 @@
   if (window.CCPCXpCounter) {
     window.CCPCXpCounter.start({
       who,
-      load: async () => (await request('xp_total')).total,
+      // phones: in the top bar; computers: fixed in the top right corner
+      slot: () => (window.matchMedia('(max-width: 991px)').matches ? '#xpSlotPhone' : null),
+      // no celebration on top of a quiz or something being read
+      busy: () => !!document.querySelector('.cq-stage, .sz-stage'),
+      load: async visit => (await request('xp_total', visit ? { visit: true } : {})).total,
+      history: async () => (await request('history')).rows,
+      status: () => request('status'),
       details: async () => {
         const data = await request('get_xp');
         const level = data.level;

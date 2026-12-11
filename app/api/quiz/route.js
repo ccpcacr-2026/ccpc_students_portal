@@ -649,10 +649,13 @@ const ACTIONS = {
     // Seeing the others is for those who have taken it, or once it is over.
     if (!mine && Q.windowState(quiz) !== 'closed') throw new QuizError('Finish the quiz to see the leaderboard.', 403);
     const shown = quiz.leaderboard === 'top10' ? table.filter(r => r.rank <= 10) : table;
-    const ids = shown.slice(0, 3).map(r => r.student_id);
-    const photos = ids.length
-      ? new Map((await sb(`students_data?student_id=in.(${ids.map(i => enc(`"${i.replace(/["\\]/g, '\\$&')}"`)).join(',')})&select=student_id,photo`)).map(r => [r.student_id, r.photo]))
-      : new Map();
+    // a picture for every name listed, the caller's own row included
+    const ids = [...new Set([...shown.map(r => r.student_id), student.student_id])];
+    const photos = new Map();
+    for (let i = 0; i < ids.length; i += 100) {
+      const list = ids.slice(i, i + 100).map(v => enc(`"${v.replace(/["\\]/g, '\\$&')}"`)).join(',');
+      (await sb(`students_data?student_id=in.(${list})&select=student_id,photo`)).forEach(r => photos.set(r.student_id, r.photo));
+    }
     const row = r => ({
       rank: r.rank, name: r.student_name, section: r.section, points: r.points, percent: r.percent,
       time_taken_sec: r.time_taken_sec, me: r.student_id === student.student_id, photo: photos.get(r.student_id) || null,
