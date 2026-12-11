@@ -126,3 +126,4 @@
 .sz-targets .sz-bar i { display: block; height: 100%; background: linear-gradient(90deg, #22c55e, #a3e635); }
 .sz-medals { margin-top: 10px; }
 @media (max-width: 479px) { .sz-tabs { grid-auto-flow: row; grid-template-columns: repeat(3, 1fr); } }
+.sz-guide { display: flex; align-items: center; justify-content: center; min-height: 44px; margin: 8px 0; padding: 8px 12px; border: 2px dashed #c7d2fe; border-radius: 14px; color: #4338ca; font-weight: 800; font-size: .85rem; text-align: center; text-decoration: none; }

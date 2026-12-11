@@ -69,6 +69,7 @@
         <b>How to earn XP</b>
         <ul>${(jar.rules || []).map(r => `<li><span>${esc(r.label)}</span><b class="${r.xp < 0 ? 'minus' : ''}">${r.xp > 0 ? '+' : '−'}${num(Math.abs(r.xp))}</b></li>`).join('')}</ul>
         <p class="sz-small">In a quiz only your best try counts. XP arrives when you can see your result.</p>
+        <a class="sz-guide" href="https://ccpc.getinstigen.com/xp-guide/students" target="_blank" rel="noopener">📘 How XP works: read the guide</a>
         ${(jar.recent || []).length ? `<b>Latest</b><ul>${jar.recent.map(r => `<li><span>${esc(r.title || (jar.rules || []).find(x => x.key === r.kind)?.label || r.kind)}</span><b class="${r.xp < 0 ? 'minus' : ''}">${r.xp > 0 ? '+' : '−'}${num(Math.abs(r.xp))}</b></li>`).join('')}</ul>` : ''}
       </div>`;
   }
@@ -151,6 +152,7 @@
       .slice(0, 3);
     const level = jar && jar.level;
     return `
+      <a class="sz-guide" href="https://ccpc.getinstigen.com/xp-guide/students" target="_blank" rel="noopener">📘 How XP works: read the guide</a>
       ${jar && jar.levels ? `
         <h3 class="sz-h">Your level</h3>
         <ol class="sz-card sz-levels">${jar.levels.map(l => {
