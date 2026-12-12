@@ -308,7 +308,10 @@
     stage = null;
     screen = '';
     document.body.classList.remove('cq-lock');
-    if (pane && pane.isConnected) loadHub();
+    const back = duelDone;   // a duel (js/challenge.js) takes over once this stage is gone
+    duelDone = null;
+    if (back) back({ finished: false });
+    else if (pane && pane.isConnected) loadHub();
   }
 
   function show(name, html) {
@@ -363,6 +366,22 @@
   // ── Intro ─────────────────────────────────────────────────────────────────
 
   let intro = null;
+  let duelDone = null;       // set while a duel is played: called when the stage closes
+
+  // The Arena plays a duel on the same game screen, straight from "Play" (no intro).
+  async function playDuel(id, theme, done) {
+    duelDone = done;
+    openStage(theme);
+    show('intro', loading());
+    try {
+      intro = await request('open_quiz', { quiz_id: id });
+      if (!stage) return;
+      if (!intro.can_start) throw new Error(intro.finished ? 'You have already played this duel.' : 'This duel cannot be played now.');
+      await start();
+    } catch (err) {
+      if (stage) { toast(err.message); closeStage(); }
+    }
+  }
 
   async function openIntro(id) {
     const z = hub && [...hub.open, ...hub.upcoming, ...hub.done, ...hub.missed].find(x => x.id === id);
@@ -422,7 +441,7 @@
       if (stage && G) renderPlay();
     } catch (err) {
       toast(err.message);
-      if (stage) openIntro(intro.quiz.id);
+      if (stage) { if (duelDone) closeStage(); else openIntro(intro.quiz.id); }
     }
   }
 
@@ -830,6 +849,14 @@
     if (id) dropLocal(id);
     stopGame();
     outcome = res;
+    // A duel does not show the score: the Arena keeps it sealed until both have played.
+    if (duelDone) {
+      const back = duelDone;
+      duelDone = null;
+      closeStage();
+      back({ finished: true });
+      return;
+    }
     renderResult(true);
   }
 
@@ -1046,10 +1073,11 @@
     hub = null;
     intro = null;
     outcome = null;
+    duelDone = null;
     loadSeq++;
   }
 
-  window.CCPCQuiz = { mount, refreshBadge, reset };
+  window.CCPCQuiz = { mount, refreshBadge, reset, playDuel, confetti };
 
   // index.html?quiz_demo=1 plays a built-in sample: no login, nothing saved.
   if (/[?&]quiz_demo=1\b/.test(location.search)) {

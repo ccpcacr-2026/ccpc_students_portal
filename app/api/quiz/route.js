@@ -384,7 +384,7 @@ const ACTIONS = {
   async get_my_quizzes(payload, student) {
     const now = Date.now();
     const [all, attempts] = await Promise.all([
-      sbAll(`quizzes?status=in.(published,closed)&archived=eq.false&select=${META}&order=id.desc`),
+      sbAll(`quizzes?kind=eq.quiz&status=in.(published,closed)&archived=eq.false&select=${META}&order=id.desc`),
       sbAll(`quiz_attempts?student_id=eq.${enc(student.student_id)}&select=*&order=id.asc`),
     ]);
     const mine = all.filter(z => Q.isEligible(z, student));

@@ -203,6 +203,7 @@
     if (window.CCPCLibrary && section !== 'library') window.CCPCLibrary.pause();
     if (section === 'ranks') loadRanks();
     else if (section === 'badges') loadBadges();
+    else if (section === 'arena') window.CCPCArena && window.CCPCArena.mount(body);
     else if (section === 'library') window.CCPCLibrary && window.CCPCLibrary.mount(body, request);
     else if (section === 'cards') window.CCPCCards && window.CCPCCards.study(body, request);
     else if (section === 'create') window.CCPCCards && window.CCPCCards.create(body, request);
@@ -227,6 +228,7 @@
         <div data-jar>${jarHtml()}</div>
         <div class="sz-tabs" role="tablist">
           <button type="button" role="tab" data-section="quizzes"><i aria-hidden="true">🎮</i> Quizzes</button>
+          <button type="button" role="tab" data-section="arena"><i aria-hidden="true">⚔️</i> Arena</button>
           <button type="button" role="tab" data-section="cards"><i aria-hidden="true">🃏</i> Cards</button>
           <button type="button" role="tab" data-section="library"><i aria-hidden="true">📚</i> Library</button>
           <button type="button" role="tab" data-section="create"><i aria-hidden="true">✍️</i> Create</button>
@@ -234,6 +236,7 @@
           <button type="button" role="tab" data-section="ranks"><i aria-hidden="true">🏆</i> Ranks</button>
         </div>
         <div data-body="quizzes"></div>
+        <div data-body="arena" hidden></div>
         <div data-body="cards" hidden></div>
         <div data-body="library" hidden></div>
         <div data-body="create" hidden></div>
@@ -244,6 +247,7 @@
     }
     show(section);
     loadJar();
+    if (window.CCPCArena && section !== 'arena') window.CCPCArena.peek();
   }
 
   // A finished quiz may have added XP.

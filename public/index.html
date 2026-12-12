@@ -40,6 +40,7 @@
     <link href="/css/attendance.css" rel="stylesheet">
     <link href="/css/quiz.css?v=3" rel="stylesheet">
     <link href="/css/study.css?v=8" rel="stylesheet">
+    <link href="/css/arena.css?v=1" rel="stylesheet">
     <style>
         @media print {
             body * { visibility: hidden; }
@@ -2474,6 +2475,7 @@
             window._quizToken = null;
             if (window.CCPCQuiz) CCPCQuiz.reset();
             if (window.CCPCStudy) CCPCStudy.reset();
+            if (window.CCPCArena) CCPCArena.reset();
             localStorage.removeItem('student_session');
             loggedInStudent = null;
             resetUI();
@@ -5143,6 +5145,7 @@
                 addNav('accounts', 'Accounts', 'bi-people-fill');
                 _refreshNotificationBadge();
                 _refreshMessageBadge();
+                if (window.CCPCArena) CCPCArena.reset();
                 if (window.CCPCStudy) CCPCStudy.reset();
                 if (window.CCPCQuiz) { CCPCQuiz.reset(); CCPCQuiz.refreshBadge(); }
                 if (!window._quizPollStarted) {
@@ -8958,10 +8961,11 @@
     <script src="/js/attendance-dashboard.js"></script>
     <script src="/js/announcements-feed.js"></script>
     <script src="/js/xp-counter.js?v=4"></script>
-    <script src="/js/quiz.js?v=3"></script>
+    <script src="/js/quiz.js?v=4"></script>
     <script src="/js/study-cards.js?v=3"></script>
     <script src="/js/study-library.js?v=3"></script>
-    <script src="/js/study.js?v=11"></script>
+    <script src="/js/challenge.js?v=1"></script>
+    <script src="/js/study.js?v=12"></script>
     <script src="/js/page-name.js?v=1"></script>
 </body>
 </html>
