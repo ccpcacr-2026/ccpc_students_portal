@@ -118,6 +118,16 @@
     .xpc-foot{display:flex;gap:8px;padding:10px 12px 14px;border-top:1px solid #eef2f7}
     .xpc-foot:empty{display:none}
     .xpc-foot button{flex:1;min-height:44px;border:0;border-radius:14px;background:#4338ca;color:#fff;font-size:13px;font-weight:800;font-family:inherit;cursor:pointer}
+    .xpc-guide{margin:12px 0 4px;border:1px solid #e2e8f0;border-radius:16px;background:#f8fafc;overflow:hidden}
+    .xpc-guide summary{cursor:pointer;padding:12px 14px;font-size:13px;font-weight:900;color:#4338ca;list-style:none}
+    .xpc-guide summary::-webkit-details-marker{display:none}
+    .xpc-guide[open] summary{border-bottom:1px solid #e2e8f0}
+    .xpc-guide p{margin:0;padding:8px 14px 0;font-size:12px;font-weight:700;color:#64748b}
+    .xpc-shots{display:flex;gap:10px;overflow-x:auto;padding:10px 14px 14px;scroll-snap-type:x mandatory;overscroll-behavior-x:contain}
+    .xpc-shots figure{flex:none;width:150px;margin:0;scroll-snap-align:start}
+    .xpc-shots img{display:block;width:150px;height:325px;object-fit:cover;object-position:top;border-radius:14px;border:1px solid #cbd5e1;background:#24124a}
+    .xpc-shots figcaption{margin-top:6px;font-size:11.5px;font-weight:700;line-height:1.35;color:#334155}
+    .xpc-shots figcaption b{display:block;font-size:12px;font-weight:900;color:#1e293b}
     .xpc-wait{padding:30px 0;text-align:center;font-size:13px;font-weight:700;color:#64748b}
 
     .xpb-grid{display:flex;flex-direction:column;gap:8px}
@@ -410,6 +420,19 @@
           <span class="xpc-worth">${fmt(r.xp)}</span></li>`).join('')}</ul>` : '<div class="xpc-wait">Nobody has earned XP yet.</div>'}`;
   }
 
+  // Pictures of a feature that earns XP, shown under the list of ways to earn it.
+  function guideHtml(g) {
+    if (!g || !(g.steps || []).length) return '';
+    return `
+      <details class="xpc-guide">
+        <summary>${esc(g.title)}</summary>
+        ${g.intro ? `<p>${esc(g.intro)}</p>` : ''}
+        <div class="xpc-shots">${g.steps.map(s => `
+          <figure><img src="${esc(s.img)}" alt="${esc(s.title)}" loading="lazy" decoding="async">
+            <figcaption><b>${esc(s.title)}</b>${esc(s.text || '')}</figcaption></figure>`).join('')}</div>
+      </details>`;
+  }
+
   function earnHtml() {
     if (!more) return `<div class="xpc-wait">${esc(moreError || 'Loading…')}</div>`;
     return `
@@ -419,7 +442,8 @@
             <em>${r.earned ? `You have ${fmt(r.earned)} from this` : 'Not earned yet'}${r.cap === null || r.cap === undefined ? '' : ` · up to ${fmt(r.cap)} a day`}</em></span>
           <span class="xpc-worth ${r.xp < 0 ? 'minus' : ''}">${signed(r.xp)}</span>
         </li>`).join('')}</ul>
-      ${more.note ? `<p class="xpc-note">${esc(more.note)}</p>` : ''}`;
+      ${more.note ? `<p class="xpc-note">${esc(more.note)}</p>` : ''}
+      ${guideHtml(more.guide)}`;
   }
 
   const dayName = d => new Date(`${d}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });

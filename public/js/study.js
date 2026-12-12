@@ -283,6 +283,22 @@
     forum: 'Write a post or a reply on the forum.',
     record: 'Reply on a diary entry, or submit a group form.',
     profile: 'Every filled detail on your profile and its forms. Changing a value adds nothing.',
+    challenge_play: 'Study Zone → Arena. Finish a duel with a classmate. Each of you plays once.',
+    challenge_win: 'Study Zone → Arena. A bonus on top, for the higher score. A tie has no bonus.',
+  };
+
+  // How an Arena duel goes, with pictures, under the ways to earn XP.
+  const ARENA_GUIDE = {
+    title: '⚔️ How Arena duels work',
+    intro: 'Challenge a classmate from your own class and section. Swipe to see each step.',
+    steps: [
+      { img: '/img/arena/1-home.jpg', title: '1. Open Arena', text: 'Study Zone → Arena. Challenges waiting for you are at the top.' },
+      { img: '/img/arena/2-pick.jpg', title: '2. Pick a classmate', text: 'Choose a topic if your teacher allows it, then tap who to challenge.' },
+      { img: '/img/arena/3-vs.jpg', title: '3. Accept', text: 'Both of you get the same questions and play once.' },
+      { img: '/img/arena/4-sealed.jpg', title: '4. Score locked', text: 'Your score stays hidden until your classmate has played too.' },
+      { img: '/img/arena/5-reveal.jpg', title: '5. The reveal', text: 'The higher score wins. Play = 5 XP, win = 25 more.' },
+      { img: '/img/arena/6-rank.jpg', title: '6. Ranking', text: 'The student with the most XP wins the round.' },
+    ],
   };
 
   // The signed-in student's id, read from the sign-in pass.
@@ -311,8 +327,10 @@
           progress: level.progress,
           rows: (data.rules || []).map(r => ({ label: r.label, hint: HOW[r.key] || '', xp: Number(r.xp), cap: r.daily_cap, earned: Number((data.by_kind || {})[r.key]) || 0 })),
           note: 'The more you study, practise and share, the higher you climb.',
+          guide: (data.rules || []).some(r => r.key === 'challenge_play') ? ARENA_GUIDE : null,
           actions: [
             { label: '📚 Study Zone', run: () => { section = 'quizzes'; window.switchTab('quizzes'); } },
+            { label: '⚔️ Arena', run: () => { section = 'arena'; window.switchTab('quizzes'); } },
             { label: '🏆 My rank', run: () => { section = 'ranks'; window.switchTab('quizzes'); } },
           ],
         };
