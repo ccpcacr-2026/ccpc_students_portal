@@ -100,7 +100,7 @@ async function starRates() {
 async function shopData(me) {
   await syncStars(me.student_id);
   const [settings, items, orders, equipped, gyanix, rates] = await Promise.all([
-    sb('reward_settings?select=shop_open&limit=1'),
+    sb('reward_settings?select=shop_open,xp_per_gyanix&limit=1'),
     sb('reward_items?active=eq.true&select=*&order=sort.asc,id.asc&limit=200'),
     sb(`reward_orders?student_id=eq.${enc(me.student_id)}&select=*&order=id.desc&limit=300`),
     sb(`reward_equipped?student_id=eq.${enc(me.student_id)}&select=title,frame`),
@@ -130,7 +130,7 @@ async function shopData(me) {
     on: (o.effect && o.effect.title && o.effect.title === eq.title) || (o.effect && o.effect.frame && o.effect.frame === eq.frame) || false,
   }));
   return {
-    open, currency: S.CURRENCY, me_name: me.student_name, ...money_, star_gyanix: rates, stars: Number(gyanix && gyanix.stars) || 0, items: shown, orders: orders.slice(0, 50).map(orderView), owned,
+    open, currency: S.CURRENCY, me_name: me.student_name, ...money_, star_gyanix: rates, xp_per: S.cleanXpPer(settings[0] && settings[0].xp_per_gyanix), stars: Number(gyanix && gyanix.stars) || 0, items: shown, orders: orders.slice(0, 50).map(orderView), owned,
     equipped: { title: eq.title || null, frame: eq.frame || null },
   };
 }

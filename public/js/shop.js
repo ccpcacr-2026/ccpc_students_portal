@@ -104,7 +104,7 @@
     pane.innerHTML = `<div class="sh">
       <section class="sh-wallet">
         <div><span class="sh-label">Your ${esc(data.currency)}</span><b class="sh-balance">${MARK} ${num(data.balance)}</b></div>
-        <p>You earn ${esc(data.currency)} with your XP: ${num(data.earned)} earned${data.stars ? ` · ${num(data.stars)} from badge stars` : ''} · ${num(data.spent)} spent. Spending never lowers your level.</p>
+        <p>${data.xp_per ? `Every ${num(data.xp_per)} XP you earn gives 1 ${esc(data.currency)}: ` : `You earn ${esc(data.currency)} with your XP: `}${num(data.earned)} earned${data.stars ? ` · ${num(data.stars)} from badge stars` : ''} · ${num(data.spent)} spent. Spending never lowers your level.</p>
         ${Array.isArray(data.star_gyanix) && data.star_gyanix.some(n => n > 0) ? `<p class="sh-stars">Win a badge star, get ${esc(data.currency)}: ${data.star_gyanix.map((n, i) => `<span>${'★'.repeat(i + 1)} +${num(n)}</span>`).join('')}</p>` : ''}
       </section>
       ${data.open ? '' : '<p class="sh-banner">The shop is closed for now. Come back soon.</p>'}
