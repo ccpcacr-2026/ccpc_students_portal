@@ -54,7 +54,8 @@
     return d ? `${plural(d, 'day')} ${h} h left` : h ? `${h} h ${m % 60} min left` : `${Math.max(1, m)} min left`;
   }
 
-  const avatar = (name, photo) => `<span class="ar-av" aria-hidden="true">${esc(String(name || '?').charAt(0))}${safePhoto(photo) ? `<img src="${esc(safePhoto(photo))}" alt="" loading="lazy" onerror="this.remove()">` : ''}</span>`;
+  const RINGS = { gold: '#f59e0b', emerald: '#10b981', royal: '#6366f1', flame: '#ef4444', ice: '#38bdf8', rose: '#ec4899' };
+  const avatar = (name, photo, frame) => `<span class="ar-av${RINGS[frame] ? ' ar-ring' : ''}" ${RINGS[frame] ? `style="--ring:${RINGS[frame]}" ` : ''}aria-hidden="true">${esc(String(name || '?').charAt(0))}${safePhoto(photo) ? `<img src="${esc(safePhoto(photo))}" alt="" loading="lazy" onerror="this.remove()">` : ''}</span>`;
   const chip = (kind, text) => `<span class="ar-chip ${kind}">${esc(text)}</span>`;
 
   // The red number on the Arena tab: duels waiting for this student.
@@ -278,7 +279,7 @@
     }
   }
 
-  const side = (who, tag) => `<div class="ar-side">${avatar(who.name, who.photo)}<b>${esc(who.name)}</b><small>${esc(who.level)}</small><small>🏆 ${plural(who.wins, 'win')}</small>${tag ? `<em>${esc(tag)}</em>` : ''}</div>`;
+  const side = (who, tag) => `<div class="ar-side">${avatar(who.name, who.photo, who.frame)}<b>${esc(who.name)}</b>${who.title ? `<span class="ar-title">${esc(who.title)}</span>` : ''}<small>${esc(who.level)}</small><small>🏆 ${plural(who.wins, 'win')}</small>${tag ? `<em>${esc(tag)}</em>` : ''}</div>`;
   const vsHead = d => `<div class="ar-vsrow">${side(duel.me, 'You')}<span class="ar-vsbig">VS</span>${side(duel.rival, '')}</div>
     ${duel.head_to_head.me + duel.head_to_head.rival ? `<p class="ar-h2h">Face to face: you ${duel.head_to_head.me} – ${duel.head_to_head.rival} ${esc(duel.rival.name)}</p>` : ''}
     <p class="ar-soft2">${esc(d.round_title)}${d.topic ? ' · ' + esc(d.topic) : ''} · ${plural(d.questions, 'question')}${d.question_sec ? ' · ' + d.question_sec + ' s each' : ''}</p>`;

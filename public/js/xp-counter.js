@@ -6,7 +6,7 @@
 //   who()      the signed-in id, or '' when nobody is signed in
 //   load(visit) promise of that person's XP total (send its request with xpQuiet: true).
 //              `visit` is true when the portal was just opened or returned to.
-//   status()   promise of { tracks: [{ key, title, unit, value, goals:[3], names:[3] }],
+//   status()   promise of { tracks: [{ key, title, unit, value, goals:[3..5], names:[3..5] }],
 //                           rank: { place, of, among } | null,
 //                           top: [{ place, name, about, class, section, xp, me }] }
 //   details()  promise of { rows: [{ label, hint, xp, cap, earned }], note,
@@ -46,7 +46,8 @@
   const crownList = () => (info && info.crowns && info.crowns.length ? info.crowns : CROWNS);
   const crownFor = n => crownList().reduce((best, c) => (n >= c.from ? c : best), NO_CROWN);
   const colour = c => (/^#[0-9a-f]{6}$/i.test(c) ? c : NO_CROWN.color);
-  const stars = n => `<span class="xpb-stars" role="img" aria-label="${n} of 3 stars">${[1, 2, 3].map(i => `<i class="${i <= n ? 'on' : ''}">★</i>`).join('')}</span>`;
+  const stars = (n, max = 3) => `<span class="xpb-stars" role="img" aria-label="${n} of ${max} stars">${Array.from({ length: max }, (_, i) => i + 1).map(i => `<i class="${i <= n ? 'on' : ''}">★</i>`).join('')}</span>`;
+  const starTotal = tracks => tracks.reduce((s, t) => s + t.goals.length, 0);
   const crownSvg = (color, size) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true" focusable="false" style="flex:none">
     <path d="M2.6 7.2 7.4 11 12 3.6 16.6 11l4.8-3.8-1.9 11.4h-15z" fill="${colour(color)}" stroke="rgba(15,23,42,.55)" stroke-width="1.1" stroke-linejoin="round"/>
     <rect x="4.5" y="19.6" width="15" height="2.4" rx="1" fill="${colour(color)}" stroke="rgba(15,23,42,.55)" stroke-width=".9"/></svg>`;
@@ -128,6 +129,11 @@
     .xpc-shots img{display:block;width:150px;height:325px;object-fit:cover;object-position:top;border-radius:14px;border:1px solid #cbd5e1;background:#24124a}
     .xpc-shots figcaption{margin-top:6px;font-size:11.5px;font-weight:700;line-height:1.35;color:#334155}
     .xpc-shots figcaption b{display:block;font-size:12px;font-weight:900;color:#1e293b}
+    .xpc-prize .xpc-gxwon{margin:2px 0 8px;font-weight:900;color:#a5f3fc}
+    .xpc-gx{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0 2px;padding:10px 12px;border-radius:14px;background:#ecfeff;border:1px solid #a5f3fc}
+    .xpc-gx span{font-size:13px;font-weight:800;color:#0e7490}
+    .xpc-gx span b{font-size:20px;font-variant-numeric:tabular-nums}
+    .xpc-gx small{font-size:11px;font-weight:700;color:#155e75;text-align:right}
     .xpc-wait{padding:30px 0;text-align:center;font-size:13px;font-weight:700;color:#64748b}
 
     .xpb-grid{display:flex;flex-direction:column;gap:8px}
@@ -136,9 +142,12 @@
     .xpb-medal{flex:none;width:52px;height:52px;border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:24px;
       background:linear-gradient(160deg,#e2e8f0,#cbd5e1);box-shadow:inset 0 -4px 0 rgba(15,23,42,.14);filter:grayscale(1)}
     .xpb.s1{border-color:#fdba74}.xpb.s2{border-color:#94a3b8}.xpb.s3{border-color:#f59e0b;background:#fffbeb}
+    .xpb.s4{border-color:#38bdf8;background:#f0f9ff}.xpb.s5{border-color:#a855f7;background:#faf5ff}
     .xpb.s1 .xpb-medal{background:linear-gradient(160deg,#fdba74,#c2662a);filter:none}
     .xpb.s2 .xpb-medal{background:linear-gradient(160deg,#f8fafc,#94a3b8);filter:none}
     .xpb.s3 .xpb-medal{background:linear-gradient(160deg,#fde68a,#f59e0b);filter:none}
+    .xpb.s4 .xpb-medal{background:linear-gradient(160deg,#bae6fd,#0ea5e9);filter:none}
+    .xpb.s5 .xpb-medal{background:linear-gradient(160deg,#e9d5ff,#9333ea);filter:none}
     .xpb-main{display:block;flex:1;min-width:0}
     .xpb-top{display:flex;justify-content:space-between;gap:6px;align-items:center}
     .xpb-top b{font-size:13px;font-weight:900;overflow-wrap:anywhere}
@@ -317,7 +326,7 @@
     let seen = null;
     try { seen = JSON.parse(read(key)); } catch (_) { /* damaged: start again */ }
     const won = info.tracks.map(t => ({ t, n: starsOf(t) }));
-    const fresh = won.filter(w => w.n > ((seen && seen[w.t.key]) || 0));
+    const fresh = won.filter(w => w.n > ((seen && seen[w.t.key]) || 0)).map(w => ({ ...w, from: (seen && seen[w.t.key]) || 0 }));
     const awards = info.awards || [];
     const awardKey = `ccpcAwards:${id}`;
     let told = [];
@@ -343,6 +352,9 @@
     const crown = crownFor(after);
     const upgraded = crown.name !== crownFor(before).name;
     const onlyGift = !welcome && !fresh.length;
+    // Gyanix paid for the stars just won (not for those already held when the badges first appeared)
+    const pays = Array.isArray(info.gyanix_stars) ? info.gyanix_stars : [];
+    const gx = welcome ? 0 : fresh.reduce((s, f) => s + pays.slice(f.from, f.n).reduce((a, b) => a + (Number(b) || 0), 0), 0);
     const party = document.createElement('div');
     party.className = 'xpc-party';
     party.innerHTML = `
@@ -350,8 +362,9 @@
         <span class="xpc-shine">${crownSvg(crown.color, 84)}</span>
         <h2 id="xpc-prize-title">${onlyGift ? 'You received an award!' : welcome ? 'Your badges are here!' : upgraded ? `${esc(crown.name)}!` : 'New badge!'}</h2>
         <p>${onlyGift ? 'Well done.' : welcome ? `You already hold ${after} star${after === 1 ? '' : 's'} · ${esc(crown.name)}`
-    : upgraded ? 'Your crown has been upgraded.' : `${after} of ${info.tracks.length * 3} stars · ${esc(crown.name)}`}</p>
-        <ul>${gifts.map(a => `<li><span><b>${esc(a.icon)} ${esc(a.title)}</b><small>${esc(a.reason || 'Award')}</small></span></li>`).join('')}${fresh.map(({ t, n }) => `<li><span><b>${iconOf(t)} ${esc(t.names[n - 1])}</b><small>${esc(t.title)}</small></span>${stars(n)}</li>`).join('')}</ul>
+    : upgraded ? 'Your crown has been upgraded.' : `${after} of ${starTotal(info.tracks)} stars · ${esc(crown.name)}`}</p>
+        ${gx ? `<p class="xpc-gxwon">💠 +${fmt(gx)} Gyanix</p>` : ''}
+        <ul>${gifts.map(a => `<li><span><b>${esc(a.icon)} ${esc(a.title)}</b><small>${esc(a.reason || 'Award')}</small></span></li>`).join('')}${fresh.map(({ t, n }) => `<li><span><b>${iconOf(t)} ${esc(t.names[n - 1])}</b><small>${esc(t.title)}</small></span>${stars(n, t.goals.length)}</li>`).join('')}</ul>
         <button type="button">Great!</button>
       </div>`;
     const onEsc = e => { if (e.key === 'Escape') close(); };
@@ -378,15 +391,15 @@
     injectStyle();
     return awardsHtml(awards) + `<div class="xpb-grid">${tracks.map(t => {
       const n = starsOf(t);
-      const next = n < 3 ? t.goals[n] : null;
+      const next = n < t.goals.length ? t.goals[n] : null;
       const part = next === null ? 100 : Math.max(0, Math.min(100, (t.value / next) * 100));
       return `<div class="xpb s${n}" data-track="${esc(t.key)}">
         <span class="xpb-medal" aria-hidden="true">${iconOf(t)}</span>
         <span class="xpb-main">
-          <span class="xpb-top"><b>${esc(t.title)}</b>${stars(n)}</span>
+          <span class="xpb-top"><b>${esc(t.title)}</b>${stars(n, t.goals.length)}</span>
           <span class="xpb-name">${n ? esc(t.names[n - 1]) : 'No badge yet'}</span>
           <span class="xpb-bar"><span style="width:${part.toFixed(1)}%"></span></span>
-          <small>${next === null ? `All 3 stars won · ${fmt(t.value)} ${esc(t.unit)}`
+          <small>${next === null ? `All ${t.goals.length} stars won · ${fmt(t.value)} ${esc(t.unit)}`
     : `${fmt(t.value)} / ${fmt(next)} ${esc(t.unit)} → ${'★'.repeat(n + 1)} ${esc(t.names[n])}`}</small>
         </span>
       </div>`;
@@ -436,6 +449,7 @@
   function earnHtml() {
     if (!more) return `<div class="xpc-wait">${esc(moreError || 'Loading…')}</div>`;
     return `
+      ${more.gyanix ? `<div class="xpc-gx"><span>${esc(more.gyanix.mark || '💠')} <b>${fmt(more.gyanix.balance)}</b> ${esc(more.gyanix.name)}</span><small>${esc(more.gyanix.hint || '')}</small></div>` : ''}
       <ul class="xpc-rules">${more.rows.map(r => `
         <li>
           <span class="xpc-what"><b>${esc(r.label)}</b>${r.hint ? `<small>${esc(r.hint)}</small>` : ''}
@@ -497,7 +511,7 @@
       ${crownSvg(crown.color, 52)}
       <div>
         <h2 id="xpc-title">${esc(info ? crown.name : 'Your badges')}</h2>
-        <p><span data-sum>${fmt(total || 0)} XP</span>${info ? ` · ${won} of ${info.tracks.length * 3} ★` : ''}${info && info.rank ? ` · rank #${fmt(info.rank.place)}` : ''}</p>
+        <p><span data-sum>${fmt(total || 0)} XP</span>${info ? ` · ${won} of ${starTotal(info.tracks)} ★` : ''}${info && info.rank ? ` · rank #${fmt(info.rank.place)}` : ''}</p>
         ${next && info ? `<p>${next.from - won} more ★ for the ${esc(next.name)}</p>` : ''}
       </div>`;
     back.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));

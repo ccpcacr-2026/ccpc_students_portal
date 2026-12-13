@@ -1,0 +1,75 @@
+/* Rewards Shop (public/js/shop.js). Everything is prefixed sh-. */
+.sh, .sh *, .sh-back, .sh-back * { box-sizing: border-box; }
+.sh, .sh button, .sh-back button { font-family: 'Baloo Da 2', 'Hind Siliguri', system-ui, sans-serif; }
+.sh { max-width: 900px; margin: 0 auto; padding: 4px 2px 90px; color: #1e293b; }
+.sh-grow { flex: 1; min-width: 0; }
+.sh-h { margin: 20px 2px 2px; font-size: 1.1rem; font-weight: 800; color: #334155; }
+.sh-soft { margin: 2px 2px 8px; font-size: .85rem; color: #64748b; font-weight: 600; }
+.sh-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; padding: 28px 16px; border-radius: 22px; background: #fff; border: 1px dashed #cbd5e1; color: #64748b; font-weight: 700; }
+.sh-empty b { color: #334155; font-size: 1.05rem; }
+.sh-banner { margin: 12px 0 0; padding: 10px 14px; border-radius: 14px; background: #fef3c7; color: #92400e; font-weight: 800; }
+
+/* balance */
+.sh-wallet { border-radius: 22px; padding: 16px 18px; color: #fff; background: linear-gradient(140deg, #0f766e, #2563eb 60%, #6d28d9); box-shadow: 0 14px 26px -18px rgba(15, 23, 42, .7); }
+.sh-label { display: block; font-size: .8rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; opacity: .85; }
+.sh-balance { display: block; font-size: 2.2rem; line-height: 1.15; font-weight: 800; font-variant-numeric: tabular-nums; }
+.sh-wallet .sh-stars { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; font-size: .78rem; }
+.sh-wallet .sh-stars span { background: rgba(255, 255, 255, .18); border-radius: 999px; padding: 2px 8px; white-space: nowrap; }
+.sh-wallet p { margin: 6px 0 0; font-size: .85rem; font-weight: 600; opacity: .92; }
+
+/* reward cards */
+.sh-grid, .sh-list { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.sh-list { grid-template-columns: 1fr; }
+@media (min-width: 700px) { .sh-list { grid-template-columns: repeat(2, 1fr); } }
+.sh-card, .sh-order { display: flex; flex-direction: column; gap: 8px; border: 1px solid #e2e8f0; border-radius: 20px; background: #fff; padding: 14px; min-width: 0; }
+.sh-card.off { background: #f8fafc; }
+.sh-card.off .sh-icon, .sh-card.off b { opacity: .6; }
+.sh-card-top { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.sh-card-top b, .sh-own b { display: block; font-size: 1.02rem; line-height: 1.25; overflow-wrap: anywhere; }
+.sh-card-top small { display: block; color: #64748b; font-weight: 600; }
+.sh-icon { flex: none; display: flex; align-items: center; justify-content: center; width: 46px; height: 46px; border-radius: 14px; background: #eef2ff; font-size: 1.6rem; }
+.sh-icon.big { width: 64px; height: 64px; font-size: 2.2rem; margin: 0 auto; }
+.sh-price { display: inline-block; margin-top: 2px; padding: 1px 10px; border-radius: 99px; background: #ecfeff; color: #0e7490; font-weight: 800; font-size: .88rem; font-variant-numeric: tabular-nums; }
+.sh-desc { margin: 0; font-size: .9rem; color: #475569; font-weight: 600; }
+.sh-meta { margin: 0; font-size: .78rem; color: #64748b; font-weight: 700; }
+.sh-prev { display: flex; justify-content: center; padding: 4px 0; }
+.sh-av { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 50%; background: #e0e7ff; color: #4338ca; font-weight: 800; box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--ring); }
+.sh-title-tag { display: inline-block; padding: 2px 12px; border-radius: 99px; background: #312e81; color: #fde68a; font-weight: 800; font-size: .82rem; }
+.sh-card .sh-btn, .sh-order .sh-btn { margin-top: auto; }
+
+/* buttons */
+.sh-btn { min-height: 46px; padding: 0 18px; border: 0; border-radius: 14px; font-weight: 800; font-size: 1rem; cursor: pointer; background: #0f766e; color: #fff; box-shadow: 0 4px 0 #115e59; }
+.sh-btn:active { transform: translateY(3px); box-shadow: 0 1px 0 #115e59; }
+.sh-btn.plain { background: #f1f5f9; color: #334155; box-shadow: none; border: 1px solid #cbd5e1; }
+.sh-btn.small { min-height: 40px; padding: 0 14px; font-size: .9rem; }
+.sh-btn.on { background: #dcfce7; color: #166534; box-shadow: none; border: 1px solid #86efac; }
+.sh-btn:disabled { background: #e2e8f0; color: #64748b; box-shadow: none; cursor: default; border: 0; font-size: .88rem; }
+
+/* orders */
+.sh-chip { flex: none; padding: 2px 10px; border-radius: 99px; font-size: .72rem; font-weight: 800; background: #e2e8f0; color: #475569; text-align: center; }
+.sh-chip.pending { background: #fef3c7; color: #92400e; }
+.sh-chip.fulfilled { background: #dcfce7; color: #166534; }
+.sh-chip.rejected { background: #fee2e2; color: #b91c1c; }
+.sh-order.pending { border-color: #f59e0b; box-shadow: 0 0 0 3px rgba(245, 158, 11, .15); }
+.sh-code { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px; border-radius: 14px; background: #f1f5f9; text-align: center; }
+.sh-code span { font-size: .75rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: #64748b; }
+.sh-code b { font-size: 1.9rem; letter-spacing: .18em; font-family: ui-monospace, Consolas, monospace; color: #0f172a; }
+.sh-code small { font-size: .78rem; font-weight: 600; color: #64748b; }
+.sh-history { margin-top: 18px; }
+.sh-history summary { cursor: pointer; padding: 10px 2px; font-weight: 800; color: #475569; }
+
+/* my extras */
+.sh-owns { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+.sh-own { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid #e2e8f0; border-radius: 16px; background: #fff; }
+.sh-own .sh-prev { justify-content: flex-start; }
+
+/* confirm sheet */
+.sh-back { position: fixed; inset: 0; z-index: 8800; display: flex; align-items: flex-end; justify-content: center; background: rgba(15, 23, 42, .55); }
+.sh-sheet { width: 100%; max-width: 440px; display: flex; flex-direction: column; gap: 10px; padding: 20px 18px 22px; border-radius: 24px 24px 0 0; background: #fff; text-align: center; animation: sh-up .22s ease-out; }
+.sh-sheet h3 { margin: 0; font-size: 1.3rem; font-weight: 800; }
+.sh-sheet .sh-soft { margin: 0; }
+.sh-row { display: flex; gap: 10px; }
+.sh-row .sh-btn { flex: 1; }
+@media (min-width: 700px) { .sh-back { align-items: center; } .sh-sheet { border-radius: 24px; } }
+@keyframes sh-up { from { transform: translateY(24px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .sh-sheet { animation: none; } }

@@ -262,19 +262,22 @@ const actions = {
     const c = list[0];
     if (!c || ![c.challenger_id, c.opponent_id].includes(me.student_id)) throw new Refusal('Duel not found.', 404);
     const [[round], attempts, rivalId] = [await sb(`challenge_rounds?id=eq.${c.round_id}&select=*`), await attemptsFor([c]), c.challenger_id === me.student_id ? c.opponent_id : c.challenger_id];
-    const [mine, theirs, head, reactions, wins] = await Promise.all([
+    const [mine, theirs, head, reactions, wins, looks] = await Promise.all([
       rpc('xp_summary', { p_student: me.student_id }).catch(() => null),
       rpc('xp_summary', { p_student: rivalId }).catch(() => null),
       sb(`challenges?status=eq.done&or=(and(challenger_id.eq.${enc(me.student_id)},opponent_id.eq.${enc(rivalId)}),and(challenger_id.eq.${enc(rivalId)},opponent_id.eq.${enc(me.student_id)}))&select=winner_id`),
       sb(`challenge_reactions?challenge_id=eq.${c.id}&select=student_id,emoji`),
       winCounts([me.student_id, rivalId]),
+      // a title or frame bought in the Shop; the Arena works without it
+      sb(`reward_equipped?student_id=in.(${enc(me.student_id)},${enc(rivalId)})&select=student_id,title,frame`).catch(() => []),
     ]);
+    const look = id => { const r = looks.find(x => x.student_id === id) || {}; return { title: r.title || null, frame: r.frame || null }; };
     const card = duelCard(c, me, round, attempts);
     return {
       server_now: iso(Date.now()),
       duel: card,
-      me: { name: me.student_name, level: levelFor(Number(mine && mine.total) || 0).name, wins: wins[me.student_id] || 0 },
-      rival: { name: card.rival.name, level: levelFor(Number(theirs && theirs.total) || 0).name, wins: wins[rivalId] || 0 },
+      me: { name: me.student_name, level: levelFor(Number(mine && mine.total) || 0).name, wins: wins[me.student_id] || 0, ...look(me.student_id) },
+      rival: { name: card.rival.name, level: levelFor(Number(theirs && theirs.total) || 0).name, wins: wins[rivalId] || 0, ...look(rivalId) },
       head_to_head: { me: head.filter(h => h.winner_id === me.student_id).length, rival: head.filter(h => h.winner_id === rivalId).length },
       reactions: c.status === 'done' ? reactions.map(r => ({ mine: r.student_id === me.student_id, emoji: r.emoji })) : [],
       reaction_choices: C.REACTIONS,

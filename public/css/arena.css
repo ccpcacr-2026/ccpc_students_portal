@@ -116,3 +116,5 @@ body.ar-lock { overflow: hidden; }
   .ar-side .ar-av { width: 54px; height: 54px; }
   .ar-score .n { font-size: 1.8rem; }
 }
+.ar-ring { box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--ring); }
+.ar-title { display: inline-block; max-width: 100%; margin: 1px 0; padding: 1px 10px; border-radius: 99px; background: rgba(250, 204, 21, .2); color: #fde68a; font-size: .72rem; font-weight: 800; overflow-wrap: anywhere; }

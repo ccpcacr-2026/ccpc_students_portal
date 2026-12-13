@@ -4,7 +4,8 @@
 // (migration_study_*.sql in ccpc-teachers).
 import { NextResponse } from 'next/server';
 import { verifyQuizToken } from '../../../lib/quiz-token.mjs';
-import { levelFor, levelsFor } from '../../../lib/xp-core.mjs';
+import { levelFor, levelsFor, starSet, STAR_COLUMNS } from '../../../lib/xp-core.mjs';
+import { cleanStarGyanix } from '../../../lib/shop-core.mjs';
 import { parseMediaUrl, versionOf } from '../../../lib/quiz-core.mjs';
 
 export const dynamic = 'force-dynamic';
@@ -249,21 +250,23 @@ const actions = {
   },
   // The crown, stars and section rank shown in the top corner.
   async status(student) {
-    const [goals, stats, extra, board] = await Promise.all([
-      sb('badge_goals?audience=eq.student&select=track,title,unit,goal1,goal2,goal3,name1,name2,name3&order=sort.asc'),
+    const [goals, stats, extra, board, shop] = await Promise.all([
+      sb(`badge_goals?audience=eq.student&select=track,title,unit,${STAR_COLUMNS}&order=sort.asc`),
       rpc('badge_stats', { p_student: student }),
       rpc('badge_extra', { p_audience: 'student', p_user: student }),
       rpc('xp_leaderboard', { p_student: student, p_scope: 'section', p_month: false }),
+      sb('reward_settings?select=shop_open,star_gyanix&limit=1').catch(() => []),   // only to say what a new star pays
     ]);
     return {
       total: Number(stats.xp) || 0,
       tracks: [...goals.map(g => ({
-        key: g.track, title: g.title, unit: g.unit, value: Math.floor(Number(stats[g.track]) || 0),
-        goals: [g.goal1, g.goal2, g.goal3].map(Number), names: [g.name1, g.name2, g.name3],
+        key: g.track, title: g.title, unit: g.unit, value: Math.floor(Number(stats[g.track]) || 0), ...starSet(g),
       })), ...(extra?.tracks || [])],
       // the school's own crowns, and badges given by hand
       crowns: extra?.crowns || [],
       awards: extra?.awards || [],
+      // what stars 1..5 pay in Gyanix; only told while the shop is open
+      gyanix_stars: shop[0] && shop[0].shop_open ? cleanStarGyanix(shop[0].star_gyanix) : null,
       rank: board.me ? { place: board.me.place, of: board.size, among: 'in your section' } : null,
       top: board.top,
     };

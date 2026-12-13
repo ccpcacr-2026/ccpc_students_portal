@@ -145,8 +145,9 @@
   function badgesPage(status) {
     const tracks = status.tracks;
     const stars = tracks.reduce((s, t) => s + won(t), 0);
+    const starsAll = tracks.reduce((s, t) => s + t.goals.length, 0);
     // the three goals nearest to being reached
-    const next = tracks.filter(t => won(t) < 3)
+    const next = tracks.filter(t => won(t) < t.goals.length)
       .map(t => ({ t, n: won(t), goal: t.goals[won(t)] }))
       .sort((a, b) => b.t.value / b.goal - a.t.value / a.goal)
       .slice(0, 3);
@@ -170,8 +171,8 @@
             <b>${'★'.repeat(n + 1)} ${esc(t.names[n])}</b>
             <span>${esc(TARGET[t.key] || t.title)}: ${num(goal - t.value)} more ${esc(t.unit)}</span>
             <i class="sz-bar" aria-hidden="true"><i style="width:${Math.min(100, (t.value / goal) * 100).toFixed(1)}%"></i></i>
-          </li>`).join('')}</ul>` : `<div class="sz-card sz-center">You have won all ${tracks.length * 3} stars!</div>`}
-      <h3 class="sz-h">All badges · ${stars} of ${tracks.length * 3} ★</h3>
+          </li>`).join('')}</ul>` : `<div class="sz-card sz-center">You have won all ${starsAll} stars!</div>`}
+      <h3 class="sz-h">All badges · ${stars} of ${starsAll} ★</h3>
       <div class="sz-medals">${window.CCPCXpCounter ? window.CCPCXpCounter.badgesHtml(tracks, status.awards) : ''}</div>`;
   }
 
@@ -204,6 +205,7 @@
     if (section === 'ranks') loadRanks();
     else if (section === 'badges') loadBadges();
     else if (section === 'arena') window.CCPCArena && window.CCPCArena.mount(body);
+    else if (section === 'shop') window.CCPCShop && window.CCPCShop.mount(body);
     else if (section === 'library') window.CCPCLibrary && window.CCPCLibrary.mount(body, request);
     else if (section === 'cards') window.CCPCCards && window.CCPCCards.study(body, request);
     else if (section === 'create') window.CCPCCards && window.CCPCCards.create(body, request);
@@ -229,6 +231,7 @@
         <div class="sz-tabs" role="tablist">
           <button type="button" role="tab" data-section="quizzes"><i aria-hidden="true">🎮</i> Quizzes</button>
           <button type="button" role="tab" data-section="arena"><i aria-hidden="true">⚔️</i> Arena</button>
+          <button type="button" role="tab" data-section="shop"><i aria-hidden="true">🛍️</i> Shop</button>
           <button type="button" role="tab" data-section="cards"><i aria-hidden="true">🃏</i> Cards</button>
           <button type="button" role="tab" data-section="library"><i aria-hidden="true">📚</i> Library</button>
           <button type="button" role="tab" data-section="create"><i aria-hidden="true">✍️</i> Create</button>
@@ -237,6 +240,7 @@
         </div>
         <div data-body="quizzes"></div>
         <div data-body="arena" hidden></div>
+        <div data-body="shop" hidden></div>
         <div data-body="cards" hidden></div>
         <div data-body="library" hidden></div>
         <div data-body="create" hidden></div>
@@ -319,7 +323,7 @@
       history: async () => (await request('history')).rows,
       status: () => request('status'),
       details: async () => {
-        const data = await request('get_xp');
+        const [data, gx] = await Promise.all([request('get_xp'), window.CCPCShop ? window.CCPCShop.request('balance').catch(() => null) : null]);
         const level = data.level;
         return {
           total: data.total,
@@ -327,9 +331,11 @@
           progress: level.progress,
           rows: (data.rules || []).map(r => ({ label: r.label, hint: HOW[r.key] || '', xp: Number(r.xp), cap: r.daily_cap, earned: Number((data.by_kind || {})[r.key]) || 0 })),
           note: 'The more you study, practise and share, the higher you climb.',
+          gyanix: gx ? { mark: '💠', name: gx.currency, balance: gx.balance, hint: 'Spend them in the Shop. Spending never lowers your level.' } : null,
           guide: (data.rules || []).some(r => r.key === 'challenge_play') ? ARENA_GUIDE : null,
           actions: [
             { label: '📚 Study Zone', run: () => { section = 'quizzes'; window.switchTab('quizzes'); } },
+            { label: '🛍️ Shop', run: () => { section = 'shop'; window.switchTab('quizzes'); } },
             { label: '⚔️ Arena', run: () => { section = 'arena'; window.switchTab('quizzes'); } },
             { label: '🏆 My rank', run: () => { section = 'ranks'; window.switchTab('quizzes'); } },
           ],
@@ -342,6 +348,7 @@
   function reset() {
     if (window.CCPCCards) window.CCPCCards.reset();
     if (window.CCPCLibrary) window.CCPCLibrary.reset();
+    if (window.CCPCShop) window.CCPCShop.reset();
     if (pane) { pane.removeEventListener('click', onClick); pane.innerHTML = ''; }
     pane = null;
     jar = null;
