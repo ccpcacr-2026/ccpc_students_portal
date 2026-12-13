@@ -1,5 +1,5 @@
 /* Student quizzes (public/js/quiz.js). Everything is prefixed cq-. */
-.cq-hub, .cq-stage, .cq-dialog, .cq-toast, .cq-demo { font-family: 'Baloo Da 2', 'Hind Siliguri', system-ui, sans-serif; }
+.cq-hub, .cq-stage, .cq-dialog, .cq-toast, .cq-demo { font-family: var(--sz-font, 'Baloo Da 2', 'Hind Siliguri', system-ui, sans-serif); }
 .cq-hub button, .cq-stage button, .cq-dialog button { font-family: inherit; }
 .cq-grow { flex: 1; min-width: 0; }
 .cq-small { display: block; font-size: .8rem; opacity: .88; line-height: 1.35; }

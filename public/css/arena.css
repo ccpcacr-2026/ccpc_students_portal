@@ -1,5 +1,5 @@
 /* Arena: duels between classmates (public/js/challenge.js). Everything is prefixed ar-. */
-.ar, .ar-stage, .ar-stage button, .ar button { font-family: 'Baloo Da 2', 'Hind Siliguri', system-ui, sans-serif; }
+.ar, .ar-stage, .ar-stage button, .ar button { font-family: var(--sz-font, 'Baloo Da 2', 'Hind Siliguri', system-ui, sans-serif); }
 .ar, .ar *, .ar-stage, .ar-stage * { box-sizing: border-box; }
 .ar-grow { flex: 1; min-width: 0; }
 .ar { max-width: 900px; margin: 0 auto; padding: 4px 2px 90px; color: #1e293b; }

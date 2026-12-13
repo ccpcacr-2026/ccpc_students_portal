@@ -63,7 +63,7 @@
           <div class="sz-small">${level.next === null ? 'Top level reached!' : `${num(level.next - jar.total)} XP to ${esc(level.next_name)}`} · ${num(jar.month)} this month</div>
           ${streakHtml()}
         </div>
-        <button type="button" class="sz-how" data-how aria-label="How to earn XP">?</button>
+        <div class="sz-tools"><button type="button" class="sz-how" data-how aria-label="How to earn XP">?</button><button type="button" class="sz-how sz-fonts" data-szfont aria-label="Choose fonts" title="Fonts">Aa</button></div>
       </div>
       <div class="sz-card sz-rules" hidden>
         <b>How to earn XP</b>

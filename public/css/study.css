@@ -1,5 +1,5 @@
 /* Study Zone: jar, section tabs and leaderboards. Quiz styles are in quiz.css. */
-.sz { max-width: 900px; margin: 0 auto; font-family: 'Baloo Da 2', 'Hind Siliguri', system-ui, sans-serif; color: #1e293b; }
+.sz { max-width: 900px; margin: 0 auto; font-family: var(--sz-font, 'Baloo Da 2', 'Hind Siliguri', system-ui, sans-serif); color: #1e293b; }
 .sz button { font-family: inherit; }
 .sz-grow { flex: 1; min-width: 0; }
 .sz-small { font-size: .8rem; font-weight: 600; opacity: .85; }
@@ -11,6 +11,8 @@
 .sz-bar { height: 10px; border-radius: 99px; background: rgba(255, 255, 255, .22); overflow: hidden; margin: 3px 0; }
 .sz-bar i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #FACC15, #4ade80); }
 .sz-streak { margin-top: 2px; font-size: .8rem; font-weight: 800; color: #fde047; }
+.sz-tools { flex: none; display: flex; flex-direction: column; gap: 6px; }
+.sz-fonts { font-size: 1rem !important; }
 .sz-how { flex: none; width: 44px; height: 44px; border-radius: 14px; border: 0; background: rgba(255, 255, 255, .18); color: #fff; font-size: 1.3rem; font-weight: 800; cursor: pointer; }
 .sz-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 20px; padding: 14px; margin: 10px 0 0; }
 .sz-center { text-align: center; font-weight: 700; color: #64748b; }

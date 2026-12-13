@@ -1,6 +1,6 @@
 /* Rewards Shop (public/js/shop.js). Everything is prefixed sh-. */
 .sh, .sh *, .sh-back, .sh-back * { box-sizing: border-box; }
-.sh, .sh button, .sh-back button { font-family: 'Baloo Da 2', 'Hind Siliguri', system-ui, sans-serif; }
+.sh, .sh button, .sh-back button { font-family: var(--sz-font, 'Baloo Da 2', 'Hind Siliguri', system-ui, sans-serif); }
 .sh { max-width: 900px; margin: 0 auto; padding: 4px 2px 90px; color: #1e293b; }
 .sh-grow { flex: 1; min-width: 0; }
 .sh-h { margin: 20px 2px 2px; font-size: 1.1rem; font-weight: 800; color: #334155; }
