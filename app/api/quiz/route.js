@@ -65,7 +65,7 @@ const posInt = v => (Number.isInteger(Number(v)) && Number(v) > 0 ? Number(v) : 
 const iso = ms => new Date(ms).toISOString();
 
 async function loadStudent(studentId) {
-  const [row] = await sb(`students_data?student_id=eq.${enc(studentId)}&select=student_id,student_name,class,section,roll,group,session,photo`);
+  const [row] = await sb(`students_data?student_id=eq.${enc(studentId)}&select=student_id,student_name,class,section,roll,group,session,photo,version`);
   if (!row) throw new QuizError('Please sign in again.', 401, 'reauth');
   return row;
 }
@@ -76,8 +76,12 @@ async function loadQuiz(id, student) {
   if (!quiz || quiz.status === 'draft' || quiz.archived || !Q.isEligible(quiz, student)) {
     throw new QuizError('This quiz is not available to you.', 404);
   }
-  return quiz;
+  return forLanguage(quiz, student);
 }
+
+// A quiz that carries both a Bangla and an English wording of its questions is
+// read in the student's own language. Answers, option ids and marks do not change.
+const forLanguage = (quiz, student) => Q.localizeQuiz(quiz, Q.studentVersion(student));
 
 const myAttempts = (quizId, studentId) => sb(`quiz_attempts?quiz_id=eq.${quizId}&student_id=eq.${enc(studentId)}&select=*&order=attempt_no.asc`);
 
@@ -325,7 +329,7 @@ async function loadAttempt(attemptId, student) {
   if (!quiz) throw new QuizError('This quiz is no longer available.', 404);
   const before = attempt.q_index || 0;
   const current = await settle(quiz, attempt);
-  return { quiz, attempt: current, moved: current.status === 'in_progress' && (current.q_index || 0) !== before };
+  return { quiz: forLanguage(quiz, student), attempt: current, moved: current.status === 'in_progress' && (current.q_index || 0) !== before };
 }
 
 const ended = async (quiz, student, extra = {}) => ({ ...(await resultFor(quiz, student, { celebrate: true })), ...extra });
