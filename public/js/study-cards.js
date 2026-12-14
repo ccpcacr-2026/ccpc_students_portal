@@ -42,7 +42,8 @@
         return;
       }
       const subjects = [...new Set(data.decks.map(d => d.subject))];
-      box.innerHTML = subjects.map(subject => `
+      const reading = data.version ? `<p class="sz-verline">Reading <b>${esc(data.version)}</b> where a card has a twin · <button type="button" data-szver>Change</button></p>` : '';
+      box.innerHTML = reading + subjects.map(subject => `
         <h3 class="sz-h">${esc(subject)}</h3>
         ${data.decks.map((d, i) => [d, i]).filter(([d]) => d.subject === subject).map(([d, i]) => `
           <button type="button" class="sz-card sz-deck" data-deck="${i}">

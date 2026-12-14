@@ -11,7 +11,19 @@
 .sz-bar { height: 10px; border-radius: 99px; background: rgba(255, 255, 255, .22); overflow: hidden; margin: 3px 0; }
 .sz-bar i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #FACC15, #4ade80); }
 .sz-streak { margin-top: 2px; font-size: .8rem; font-weight: 800; color: #fde047; }
-.sz-tools { flex: none; display: flex; flex-direction: column; gap: 6px; }
+.sz-tools { flex: none; display: grid; grid-template-columns: 44px 44px; gap: 6px; }
+.sz-ver { font-size: .85rem !important; letter-spacing: .02em; }
+#szv-back { position: fixed; inset: 0; z-index: 9999; background: rgba(15, 23, 42, .55); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.szv-box { width: min(420px, 100%); max-height: 92vh; overflow: auto; background: #fff; border-radius: 22px; padding: 18px; box-shadow: 0 20px 60px rgba(15, 23, 42, .35); }
+.szv-box h3 { margin: 0 0 4px; font-size: 1.1rem; font-weight: 800; color: #1e293b; }
+.szv-box p { margin: 0 0 12px; font-size: .85rem; font-weight: 600; color: #64748b; }
+.szv-opt { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; min-height: 56px; margin: 0 0 8px; padding: 10px 14px; border: 2px solid #e2e8f0; border-radius: 16px; background: #fff; text-align: left; cursor: pointer; }
+.szv-opt b { font-weight: 800; color: #1e293b; }
+.szv-opt small { color: #64748b; font-weight: 600; }
+.szv-opt.on { border-color: #4f46e5; background: #eef2ff; }
+.sz-verline { margin: 8px 2px 0; font-size: .85rem; font-weight: 700; color: #64748b; }
+.sz-verline button { border: 0; background: none; padding: 0; font: inherit; font-weight: 800; color: #4f46e5; text-decoration: underline; cursor: pointer; }
+.szv-close { width: 100%; min-height: 44px; border: 0; border-radius: 14px; background: #f1f5f9; font-weight: 800; color: #334155; cursor: pointer; }
 .sz-fonts { font-size: 1rem !important; }
 .sz-how { flex: none; width: 44px; height: 44px; border-radius: 14px; border: 0; background: rgba(255, 255, 255, .18); color: #fff; font-size: 1.3rem; font-weight: 800; cursor: pointer; }
 .sz-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 20px; padding: 14px; margin: 10px 0 0; }

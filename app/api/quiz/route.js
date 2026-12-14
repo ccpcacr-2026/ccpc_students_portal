@@ -67,6 +67,15 @@ const iso = ms => new Date(ms).toISOString();
 async function loadStudent(studentId) {
   const [row] = await sb(`students_data?student_id=eq.${enc(studentId)}&select=student_id,student_name,class,section,roll,group,session,photo,version`);
   if (!row) throw new QuizError('Please sign in again.', 401, 'reauth');
+  // the version they chose to read in Study Zone (public.study_prefs); none = their section's
+  try {
+    const res = await fetch(`${SB_URL}/rest/v1/study_prefs?audience=eq.student&user_id=eq.${enc(studentId)}&select=version`, {
+      cache: 'no-store',
+      headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}`, 'Accept-Profile': 'public' },
+    });
+    const [pref] = res.ok ? await res.json() : [];
+    if (pref && pref.version) row.pref_version = pref.version;
+  } catch { /* the section's version applies */ }
   return row;
 }
 
@@ -81,7 +90,7 @@ async function loadQuiz(id, student) {
 
 // A quiz that carries both a Bangla and an English wording of its questions is
 // read in the student's own language. Answers, option ids and marks do not change.
-const forLanguage = (quiz, student) => Q.localizeQuiz(quiz, Q.studentVersion(student));
+const forLanguage = (quiz, student) => Q.localizeQuiz(quiz, Q.versionOf(student.pref_version) || Q.studentVersion(student));
 
 const myAttempts = (quizId, studentId) => sb(`quiz_attempts?quiz_id=eq.${quizId}&student_id=eq.${enc(studentId)}&select=*&order=attempt_no.asc`);
 

@@ -17,8 +17,9 @@
   let period = 'all';
   let wing = 'School';
   let seq = 0;
+  let ver = null;        // { view, own, chosen }: the version being read (Bangla / English), kept for this student
 
-  const READS = new Set(['xp_total', 'status', 'get_xp', 'get_ranks', 'get_winners', 'history']);
+  const READS = new Set(['xp_total', 'status', 'get_xp', 'get_ranks', 'get_winners', 'history', 'get_version', 'set_version']);
 
   async function request(action, payload = {}) {
     let json;
@@ -51,6 +52,48 @@
     return `<div class="sz-streak">🔥 ${days}-day streak${jar.studied_today ? '' : ' · study today to keep it'}</div>`;
   }
 
+  // ── Bangla Version / English Version ───────────────────────────────────────
+  const SHORT = { 'Bangla Version': 'BV', 'English Version': 'EV' };
+  const versionButton = () => (ver ? `<button type="button" class="sz-how sz-ver" data-szver aria-haspopup="dialog" aria-label="Reading ${esc(ver.view || 'both versions')}. Change" title="${esc(ver.view || 'Version')}">${SHORT[ver.view] || 'BV·EV'}</button>` : '');
+
+  function openVersion() {
+    if (!ver || document.getElementById('szv-back')) return;
+    const mine = ver.own ? `${esc(ver.own)} (my section)` : 'My section';
+    const choice = (value, title, note, on) => `<button type="button" data-pick-version="${value}" class="szv-opt ${on ? 'on' : ''}" aria-pressed="${on}"><b>${title}</b><small>${note}</small></button>`;
+    const back = document.createElement('div');
+    back.id = 'szv-back';
+    back.setAttribute('role', 'dialog');
+    back.setAttribute('aria-modal', 'true');
+    back.setAttribute('aria-label', 'Choose your version');
+    back.innerHTML = `<div class="szv-box">
+      <h3>Which version do you read?</h3>
+      <p>Flashcards and quizzes that have a Bangla and an English wording show the one you choose. It stays until you change it.</p>
+      ${choice('Bangla Version', 'Bangla Version (BV)', 'বাংলা ভার্সন', ver.view === 'Bangla Version' && ver.chosen)}
+      ${choice('English Version', 'English Version (EV)', 'English', ver.view === 'English Version' && ver.chosen)}
+      ${choice('', mine, ver.own ? 'The usual choice for your section' : 'Not set for your section, so both show as written', !ver.chosen)}
+      <button type="button" class="szv-close" data-szv-close>Close</button></div>`;
+    const close = () => { back.remove(); };
+    back.addEventListener('click', async e => {
+      if (e.target === back || e.target.closest('[data-szv-close]')) { close(); return; }
+      const b = e.target.closest('[data-pick-version]');
+      if (!b) return;
+      b.disabled = true;
+      try {
+        const data = await request('set_version', { version: b.dataset.pickVersion });
+        ver = { view: data.version, own: data.own_version, chosen: data.chosen_version };
+        close();
+        const box = pane && pane.querySelector('[data-jar]');
+        if (box && jar) box.innerHTML = jarHtml();
+        show(section);   // read the open tab again in the new version
+      } catch (err) {
+        b.disabled = false;
+        b.querySelector('small').textContent = err.message;
+      }
+    });
+    document.body.appendChild(back);
+    back.querySelector('.on, [data-pick-version]').focus();
+  }
+
   function jarHtml() {
     if (!jar) return '<div class="sz-jar"><span class="cq-spin"></span></div>';
     const level = jar.level;
@@ -63,7 +106,7 @@
           <div class="sz-small">${level.next === null ? 'Top level reached!' : `${num(level.next - jar.total)} XP to ${esc(level.next_name)}`} · ${num(jar.month)} this month</div>
           ${streakHtml()}
         </div>
-        <div class="sz-tools"><button type="button" class="sz-how" data-how aria-label="How to earn XP">?</button><button type="button" class="sz-how sz-fonts" data-szfont aria-label="Choose fonts" title="Fonts">Aa</button></div>
+        <div class="sz-tools"><button type="button" class="sz-how" data-how aria-label="How to earn XP">?</button><button type="button" class="sz-how sz-fonts" data-szfont aria-label="Choose fonts" title="Fonts">Aa</button>${versionButton()}</div>
       </div>
       <div class="sz-card sz-rules" hidden>
         <b>How to earn XP</b>
@@ -78,9 +121,10 @@
     if (!pane) return;
     const owner = pane;
     try {
-      const data = await request('get_xp');
+      const [data, version] = await Promise.all([request('get_xp'), request('get_version').catch(() => null)]);
       if (owner !== pane) return;
       jar = data;
+      if (version) ver = { view: version.version, own: version.own_version, chosen: version.chosen_version };
       const box = pane.querySelector('[data-jar]');
       if (box) box.innerHTML = jarHtml();
     } catch (err) {
@@ -230,9 +274,10 @@
   }
 
   function onClick(e) {
-    const t = e.target.closest('[data-section], [data-scope], [data-period], [data-how], [data-retry-ranks], [data-retry-badges]');
+    const t = e.target.closest('[data-section], [data-scope], [data-period], [data-how], [data-szver], [data-retry-ranks], [data-retry-badges]');
     if (!t) return;
-    if (t.dataset.section) show(t.dataset.section);
+    if (t.hasAttribute('data-szver')) openVersion();
+    else if (t.dataset.section) show(t.dataset.section);
     else if (t.dataset.scope) { scope = t.dataset.scope; loadRanks(); }
     else if (t.dataset.period) { period = t.dataset.period; loadRanks(); }
     else if (t.hasAttribute('data-retry-badges')) loadBadges();
@@ -369,6 +414,7 @@
     if (pane) { pane.removeEventListener('click', onClick); pane.innerHTML = ''; }
     pane = null;
     jar = null;
+    ver = null;
     section = 'quizzes';
     scope = 'class';
     period = 'all';

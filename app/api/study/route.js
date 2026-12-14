@@ -6,7 +6,7 @@ import { NextResponse } from 'next/server';
 import { verifyQuizToken } from '../../../lib/quiz-token.mjs';
 import { levelFor, levelsFor, starSet, STAR_COLUMNS, decorateBoard } from '../../../lib/xp-core.mjs';
 import { cleanStarGyanix } from '../../../lib/shop-core.mjs';
-import { parseMediaUrl, versionOf } from '../../../lib/quiz-core.mjs';
+import { parseMediaUrl, versionOf, studentVersion } from '../../../lib/quiz-core.mjs';
 
 export const dynamic = 'force-dynamic';
 
@@ -134,6 +134,49 @@ async function profileOf(studentId) {
   const [row] = await sb(`students_data?student_id=eq.${enc(studentId)}&select=student_id,student_name,class,section,session,version&limit=1`);
   if (!row) throw new Refusal('Your student record was not found.');
   return row;
+}
+
+// ── Cards in two languages ──────────────────────────────────────────────────
+// public.card_twins pairs a Bangla Version card with its English Version twin.
+// public.study_prefs keeps the version a student chose to read; without a choice
+// it is the version of the student's own section (Q.studentVersion).
+let twinCache = { at: 0, map: new Map() };
+
+async function twinMap() {
+  if (Date.now() - twinCache.at < 30 * 1000) return twinCache.map;
+  let rows = [];
+  for (let from = 0; ; from += 1000) {
+    const part = await sb('card_twins?select=bn_id,en_id&order=id.asc', { headers: { 'Accept-Profile': 'public', 'Content-Profile': 'public', 'Range-Unit': 'items', Range: `${from}-${from + 999}` } });
+    rows = rows.concat(part);
+    if (part.length < 1000) break;
+  }
+  twinCache = { at: Date.now(), map: new Map(rows.flatMap(t => [[Number(t.bn_id), Number(t.en_id)], [Number(t.en_id), Number(t.bn_id)]])) };
+  return twinCache.map;
+}
+
+// The version this student reads: their own choice, else their section's.
+async function versionFor(student, me) {
+  const [row] = await sb(`study_prefs?audience=eq.student&user_id=eq.${enc(student)}&select=version`, { headers: { 'Accept-Profile': 'public', 'Content-Profile': 'public' } });
+  const own = studentVersion({ version: me.version, class: me.class, section: me.section });
+  const chosen = versionOf(row?.version);
+  return { view: chosen || own || null, own: own || null, chosen: chosen || null };
+}
+
+// One card of each pair: the one in the version being read. Cards without a twin stay as they are.
+function collapsePairs(rows, view, twinOf) {
+  const byId = new Map(rows.map(r => [Number(r.id), r]));
+  const taken = new Set();
+  const out = [];
+  for (const r of rows) {
+    const id = Number(r.id);
+    const twin = byId.get(twinOf.get(id));
+    if (!twin) { out.push({ row: r, mate: twinOf.get(id) || null }); continue; }
+    if (taken.has(id)) continue;
+    taken.add(id); taken.add(Number(twin.id));
+    const first = versionOf(r.version) === view || (versionOf(twin.version) !== view && id < Number(twin.id));
+    out.push({ row: first ? r : twin, mate: Number(first ? twin.id : r.id), paired: true });
+  }
+  return out;
 }
 
 // Material may be shared with one session of the class; without one it is for all.
@@ -407,31 +450,37 @@ const actions = {
   // The approved cards of the student's own class, grouped by topic.
   async card_decks(student) {
     const me = await profileOf(student);
-    const [cards, views] = await Promise.all([
-      sbAll(`submissions?card_status=eq.approved&class_name=eq.${enc(me.class || '')}&select=id,subject,chapter,topic&order=id.asc`),
+    const [cards, views, twinOf, ver] = await Promise.all([
+      sbAll(`submissions?card_status=eq.approved&class_name=eq.${enc(me.class || '')}&select=id,subject,chapter,topic,version&order=id.asc`),
       sbAll(`card_views?student_id=eq.${enc(student)}&studied_at=not.is.null&select=card_id&order=card_id.asc`),
+      twinMap(),
+      versionFor(student, me),
     ]);
     const done = new Set(views.map(v => v.card_id));
     const decks = new Map();
-    for (const c of cards) {
+    for (const { row: c, mate } of collapsePairs(cards, ver.view, twinOf)) {
       const key = JSON.stringify([c.subject, c.chapter, c.topic]);
       const deck = decks.get(key) || { subject: c.subject, chapter: c.chapter, topic: c.topic, total: 0, done: 0 };
       deck.total++;
-      if (done.has(c.id)) deck.done++;
+      if (done.has(c.id) || (mate && done.has(mate))) deck.done++;   // a card counts as studied in either language
       decks.set(key, deck);
     }
     const order = (a, b) => ['subject', 'chapter', 'topic'].reduce((r, k) => r || a[k].localeCompare(b[k], 'en', { numeric: true }), 0);
-    return { my_class: me.class, decks: [...decks.values()].sort(order) };
+    return { my_class: me.class, decks: [...decks.values()].sort(order), version: ver.view, own_version: ver.own, chosen_version: ver.chosen };
   },
 
   async cards(student, payload) {
     const me = await profileOf(student);
     const filters = ['subject', 'chapter', 'topic'].map(k => `${k}=eq.${enc(String(payload[k] ?? ''))}`).join('&');
-    const [rows, views] = await Promise.all([
-      sb(`submissions?card_status=eq.approved&class_name=eq.${enc(me.class || '')}&${filters}&select=id,author_type,student_id,student_name,student_section,card&order=id.asc&limit=1000`),
+    const [all, views, twinOf, ver] = await Promise.all([
+      sb(`submissions?card_status=eq.approved&class_name=eq.${enc(me.class || '')}&${filters}&select=id,author_type,student_id,student_name,student_section,card,version&order=id.asc&limit=1000`),
       sbAll(`card_views?student_id=eq.${enc(student)}&studied_at=not.is.null&select=card_id&order=card_id.asc`),
+      twinMap(),
+      versionFor(student, me),
     ]);
     const done = new Set(views.map(v => v.card_id));
+    for (const v of views) { const m = twinOf.get(Number(v.card_id)); if (m) done.add(m); }   // studied in either language
+    const rows = collapsePairs(all, ver.view, twinOf).map(x => x.row);
     // Classmates' new cards first, then your own, then the studied ones.
     // The related question is never sent.
     const rank = c => (c.studied ? 2 : c.mine ? 1 : 0);
@@ -443,6 +492,30 @@ const actions = {
       }))
         .sort((a, b) => rank(a) - rank(b)),
     };
+  },
+
+  // The version this student reads, kept until changed. Blank goes back to their section's.
+  async set_version(student, payload) {
+    const me = await profileOf(student);
+    const word = String(payload.version ?? '').trim();
+    if (!word) {
+      await sb(`study_prefs?audience=eq.student&user_id=eq.${enc(student)}`, { method: 'DELETE', headers: { 'Accept-Profile': 'public', 'Content-Profile': 'public' } });
+    } else {
+      const version = versionOf(word);
+      if (!version) throw new Refusal('Choose Bangla Version or English Version.');
+      await sb('study_prefs?on_conflict=audience,user_id', {
+        method: 'POST',
+        headers: { 'Accept-Profile': 'public', 'Content-Profile': 'public', Prefer: 'resolution=merge-duplicates,return=representation' },
+        body: { audience: 'student', user_id: student, version, updated_at: new Date().toISOString() },
+      });
+    }
+    const ver = await versionFor(student, me);
+    return { version: ver.view, own_version: ver.own, chosen_version: ver.chosen };
+  },
+  async get_version(student) {
+    const me = await profileOf(student);
+    const ver = await versionFor(student, me);
+    return { version: ver.view, own_version: ver.own, chosen_version: ver.chosen };
   },
 
   async open_card(student, payload) {
