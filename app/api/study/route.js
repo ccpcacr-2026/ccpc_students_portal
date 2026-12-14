@@ -4,7 +4,7 @@
 // (migration_study_*.sql in ccpc-teachers).
 import { NextResponse } from 'next/server';
 import { verifyQuizToken } from '../../../lib/quiz-token.mjs';
-import { levelFor, levelsFor, starSet, STAR_COLUMNS } from '../../../lib/xp-core.mjs';
+import { levelFor, levelsFor, starSet, STAR_COLUMNS, decorateBoard } from '../../../lib/xp-core.mjs';
 import { cleanStarGyanix } from '../../../lib/shop-core.mjs';
 import { parseMediaUrl, versionOf } from '../../../lib/quiz-core.mjs';
 
@@ -55,6 +55,56 @@ async function sbAll(path) {
     out = out.concat(rows);
     if (rows.length < 1000) return out;
   }
+}
+
+// The leaderboards show this many people, then the viewer's own row if they are further down.
+const BOARD_SIZE = 100;
+const BADGE_KEEP_MS = 90 * 1000;
+const badgeCache = new Map();   // student id -> { at, info }
+let badgeCrowns = [];
+let goalCache = { at: 0, rows: [] };
+
+// A function in the `public` schema (the leaderboard functions live there).
+async function publicRpc(name, body) {
+  const res = await fetch(`${SB_URL}/rest/v1/rpc/${name}`, {
+    method: 'POST',
+    cache: 'no-store',
+    headers: {
+      apikey: SB_KEY,
+      Authorization: `Bearer ${SB_KEY}`,
+      'Content-Type': 'application/json',
+      'Accept-Profile': 'public',
+      'Content-Profile': 'public',
+    },
+    body: JSON.stringify(body),
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`Database error ${res.status}: ${text.slice(0, 200)}`);
+  return text ? JSON.parse(text) : null;
+}
+
+// The leaderboard with a crown and badges on every row. Badge numbers are kept for a minute and a half
+// so opening the board again does not count a hundred people again.
+async function ranksWithBadges(student, scope, month) {
+  const board = await publicRpc('study_leaderboard', { p_student: student, p_scope: scope, p_month: month, p_limit: BOARD_SIZE });
+  const ids = [...new Set([...(board.top || []), board.me_row].filter(Boolean).map(r => r.uid))];
+  const now = Date.now();
+  const missing = ids.filter(id => !badgeCache.has(id) || now - badgeCache.get(id).at > BADGE_KEEP_MS);
+  try {
+    if (missing.length) {
+      const got = await publicRpc('board_badges', { p_audience: 'student', p_ids: missing });
+      if (got.crowns && got.crowns.length) badgeCrowns = got.crowns;
+      for (const id of missing) badgeCache.set(id, { at: now, info: (got.rows || {})[id] || {} });
+      if (badgeCache.size > 3000) for (const [k, v] of badgeCache) if (now - v.at > BADGE_KEEP_MS) badgeCache.delete(k);
+    }
+    if (now - goalCache.at > 5 * 60 * 1000) goalCache = { at: now, rows: await sb(`badge_goals?audience=eq.student&select=track,title,unit,${STAR_COLUMNS}&order=sort.asc`) };
+  } catch (e) {
+    // the list is still worth showing without badges
+    return decorateBoard(board, { crowns: [], rows: {} }, []);
+  }
+  const rows = {};
+  for (const id of ids) rows[id] = badgeCache.get(id)?.info || {};
+  return decorateBoard(board, { crowns: badgeCrowns, rows }, goalCache.rows);
 }
 
 async function rpc(name, body) {
@@ -278,7 +328,7 @@ const actions = {
   async get_ranks(student, payload) {
     const scope = scopeOf(payload.scope);
     const month = payload.period === 'month';
-    const board = await rpc('xp_leaderboard', { p_student: student, p_scope: scope, p_month: month });
+    const board = await ranksWithBadges(student, scope, month);
     return { scope, period: month ? 'month' : 'all', ...board };
   },
   async get_winners(student, payload) {

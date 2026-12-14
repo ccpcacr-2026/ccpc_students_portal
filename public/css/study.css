@@ -41,6 +41,16 @@
 .sz-board b { display: block; font-weight: 800; overflow-wrap: anywhere; }
 .sz-board small, .sz-months small { color: #64748b; font-weight: 600; }
 .sz-place { flex: none; width: 32px; text-align: center; font-size: 1.15rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.sz-board li.sz-gap { justify-content: center; padding: 0; border: 0; color: #cbd5e1; font-weight: 800; line-height: 1; }
+.sz-board .sz-place.wide { font-size: .8rem; }
+.sz-crown { display: inline-flex; align-items: center; gap: 4px; margin-top: 2px; }
+.sz-crown svg { flex: none; }
+.sz-crown small { font-size: .7rem; font-weight: 800; color: #64748b; }
+.sz-chips-row { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.sz-bchip { display: inline-flex; align-items: center; gap: 4px; border: 1px solid #fde68a; background: #fffbeb; color: #78350f; border-radius: 99px; padding: 1px 8px; font-size: .68rem; font-weight: 700; line-height: 1.5; }
+.sz-bchip em { font-style: normal; font-weight: 800; }
+.sz-bchip i { font-style: normal; color: #f59e0b; letter-spacing: -1px; }
+.sz-bchip.award { border-color: #f5d0fe; background: #fdf4ff; color: #701a75; }
 .sz-board .sz-xp { flex: none; font-variant-numeric: tabular-nums; color: #4338ca; }
 .sz-h { font-family: inherit; font-size: 1.05rem; font-weight: 800; color: #334155; margin: 18px 2px 0; }
 .sz-months li { display: flex; gap: 12px; padding: 8px 0; border-bottom: 1px solid #f1f5f9; font-weight: 700; }

@@ -96,6 +96,27 @@
   const chips = (name, list, current) => `<div class="sz-chips" role="group">${list.map(([v, label]) => `<button type="button" data-${name}="${v}" aria-pressed="${v === current}" class="${v === current ? 'on' : ''}">${esc(label)}</button>`).join('')}</div>`;
   const seat = r => [r.class, r.section, r.roll].filter(v => v && v !== '--').join('-');
 
+  // The crown a student holds with the stars behind it, and every badge with the name of its highest star.
+  const HEX = /^#[0-9a-f]{6}$/i;
+  const crownSvg = (color, size) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true" focusable="false"><path d="M2.6 7.2 7.4 11 12 3.6 16.6 11l4.8-3.8-1.9 11.4h-15z" fill="${HEX.test(color) ? color : '#94a3b8'}" stroke="rgba(15,23,42,.55)" stroke-width="1.1" stroke-linejoin="round"/><rect x="4.5" y="19.6" width="15" height="2.4" rx="1" fill="${HEX.test(color) ? color : '#94a3b8'}" stroke="rgba(15,23,42,.55)" stroke-width=".9"/></svg>`;
+  const crownTag = r => (r.crown
+    ? `<span class="sz-crown" data-crown title="${esc(r.crown.name)}, ${num(r.stars)} stars">${crownSvg(r.crown.color, 16)}<small>${esc(r.crown.name)} · ★${num(r.stars)}</small></span>`
+    : (r.stars ? `<span class="sz-crown"><small>★${num(r.stars)}</small></span>` : ''));
+  const chipList = r => {
+    const list = [
+      ...(r.badges || []).map(b => `<span class="sz-bchip" data-badge>${esc(b.icon || '🏅')} ${esc(b.title)}${b.name ? ` · <em>${esc(b.name)}</em>` : ''} <i>${'★'.repeat(b.stars)}</i></span>`),
+      ...(r.awards || []).map(a => `<span class="sz-bchip award" data-award${a.reason ? ` title="${esc(a.reason)}"` : ''}>${esc(a.icon || '🎖️')} ${esc(a.title)}</span>`),
+    ];
+    return list.length ? `<span class="sz-chips-row" data-chips>${list.join('')}</span>` : '';
+  };
+  const boardRow = (r, extra) => `
+        <li class="${r.me ? 'me' : ''}" ${extra || ''}>
+          <span class="sz-place${String(r.place).length > 2 ? ' wide' : ''}">${r.place <= 3 ? MEDALS[r.place - 1] : r.place}</span>
+          ${face(r)}
+          <span class="sz-grow"><b>${esc(r.name)}${r.me ? ' (you)' : ''}</b><small>${esc(seat(r))}</small>${crownTag(r)}${chipList(r)}</span>
+          <b class="sz-xp">${num(r.xp)}</b>
+        </li>`;
+
   function rankFrame(body) {
     return `${chips('scope', scopes(), scope)}${chips('period', [['all', 'All time'], ['month', 'This month']], period)}${body}`;
   }
@@ -113,13 +134,9 @@
       if (mine !== seq || !box.isConnected) return;
       if (board.wing) wing = board.wing;
       const me = board.me || { place: '—', xp: 0 };
-      const rows = (board.top || []).map(r => `
-        <li class="${r.me ? 'me' : ''}">
-          <span class="sz-place">${r.place <= 3 ? MEDALS[r.place - 1] : r.place}</span>
-          ${face(r)}
-          <span class="sz-grow"><b>${esc(r.name)}${r.me ? ' (you)' : ''}</b><small>${esc(seat(r))}</small></span>
-          <b class="sz-xp">${num(r.xp)}</b>
-        </li>`).join('');
+      // Further down than the list: the student's own place comes last, after a gap.
+      const rows = (board.top || []).map(r => boardRow(r)).join('')
+        + (board.me_row ? `<li class="sz-gap" aria-hidden="true">⋮</li>${boardRow(board.me_row, 'data-board-me')}` : '');
       const months = (past.months || []).map(m => `
         <li><b>${esc(new Date(`${m.month}-01T00:00:00`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }))}</b>
         <span>${m.winners.map(w => `<span class="sz-winner">${MEDALS[w.place - 1] || ''} ${face(w)} <span>${esc(w.name)} <small>${esc(seat(w))} · ${num(w.xp)}</small></span></span>`).join('')}</span></li>`).join('');
