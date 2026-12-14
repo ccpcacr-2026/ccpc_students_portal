@@ -101,7 +101,7 @@
 
   const face = (card, side) => `${card[side] ? `<span>${esc(card[side])}</span>` : ''}${shots(picsOf(card, side), card[`${side}_layout`])}`;
 
-  function showCard() {
+  function showCard(dir) {
     stopTimer();
     const card = deck.cards[deck.index];
     deck.flipped = false;
@@ -121,7 +121,33 @@
         <button type="button" class="sz-btn" data-step="1" ${deck.index === deck.cards.length - 1 ? 'disabled' : ''}>Next ▶</button>
       </div>`;
     paintFace();
+    if (dir) slideIn(deckBox.querySelector('[data-flip]'), dir);
     startDwell();
+  }
+
+  // The new card slides in from the side it was swiped from (not when motion is turned off).
+  function slideIn(el, dir) {
+    if (!el || !el.animate || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
+    el.animate([{ transform: `translateX(${dir > 0 ? 48 : -48}px)`, opacity: 0.2 }, { transform: 'none', opacity: 1 }], { duration: 200, easing: 'ease-out' });
+  }
+
+  // Swipe left for the next card, right for the one before.
+  let touchFrom = null;
+  let swipedAt = 0;
+  function onDeckTouch(e) {
+    if (!deck || !deckBox.querySelector('[data-flip]')) return;
+    if (e.type === 'touchstart') { const t = e.touches[0]; touchFrom = e.touches.length === 1 ? { x: t.clientX, y: t.clientY } : null; return; }
+    if (!touchFrom) return;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - touchFrom.x, dy = t.clientY - touchFrom.y;
+    touchFrom = null;
+    if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.5) return;   // a tap or a scroll, not a swipe
+    const by = dx < 0 ? 1 : -1;
+    const next = deck.index + by;
+    if (next < 0 || next >= deck.cards.length) return;
+    swipedAt = Date.now();
+    deck.index = next;
+    showCard(by);
   }
 
   function paintFace() {
@@ -211,12 +237,13 @@
   }
 
   function onDeckClick(e) {
+    if (Date.now() - swipedAt < 400) return;   // the end of a swipe is not a tap on the card
     const t = e.target.closest('[data-deck], [data-sdeck], [data-flip], [data-step], [data-reload-decks]');
     if (!t) return;
     if (t.dataset.sdeck !== undefined) openDeck(deckBox.found[Number(t.dataset.sdeck)]);
     else if (t.dataset.deck !== undefined) openDeck(deckBox.decks[Number(t.dataset.deck)]);
     else if (t.hasAttribute('data-flip')) { deck.flipped = !deck.flipped; paintFace(); }
-    else if (t.dataset.step) { deck.index = Math.min(deck.cards.length - 1, Math.max(0, deck.index + Number(t.dataset.step))); showCard(); }
+    else if (t.dataset.step) { deck.index = Math.min(deck.cards.length - 1, Math.max(0, deck.index + Number(t.dataset.step))); showCard(Math.sign(Number(t.dataset.step))); }
     else loadDecks();
   }
 
@@ -585,7 +612,7 @@
   window.CCPCCards = {
     study(box, api) {
       request = api;
-      if (deckBox !== box) { deckBox = box; box.addEventListener('click', onDeckClick); box.addEventListener('input', onDeckInput); }
+      if (deckBox !== box) { deckBox = box; box.addEventListener('click', onDeckClick); box.addEventListener('input', onDeckInput); box.addEventListener('touchstart', onDeckTouch, { passive: true }); box.addEventListener('touchend', onDeckTouch, { passive: true }); }
       if (deck && box.querySelector('[data-flip]')) startDwell();
       else loadDecks();
     },
