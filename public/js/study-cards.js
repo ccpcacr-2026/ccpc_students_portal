@@ -29,6 +29,30 @@
     turn++;
   }
 
+  // ── Look: one colour theme and one icon per subject ───────────────────────
+
+  const THEMES = [   // front from/to, back from/to
+    ['#4f46e5', '#7c3aed', '#0f766e', '#0d9488'], ['#be185d', '#ea580c', '#6d28d9', '#4f46e5'],
+    ['#0369a1', '#0891b2', '#b45309', '#c2410c'], ['#15803d', '#4d7c0f', '#4338ca', '#6d28d9'],
+    ['#b91c1c', '#e11d48', '#047857', '#0f766e'], ['#7e22ce', '#c026d3', '#a16207', '#b45309'],
+    ['#c2410c', '#d97706', '#1d4ed8', '#4338ca'], ['#0f766e', '#16a34a', '#9d174d', '#be185d'],
+  ];
+  const themeOf = subject => THEMES[[...String(subject || '')].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 997, 7) % THEMES.length];
+  const EMOJI = [[/phys|পদার্থ/i, '⚛️'], [/chem|রসায়ন/i, '🧪'], [/bio|জীব/i, '🧬'], [/math|গণিত|অংক/i, '➗'], [/english|ইংরেজি/i, '🔤'], [/bangla|bengali|বাংলা/i, '📚'],
+    [/ict|comput|তথ্য/i, '💻'], [/histor|ইতিহাস/i, '🏛️'], [/geograph|ভূগোল/i, '🌍'], [/islam|religio|ধর্ম/i, '🕌'], [/econom|অর্থনীতি/i, '📈'], [/account|হিসাব/i, '🧾'],
+    [/science|বিজ্ঞান/i, '🔬'], [/social|সমাজ/i, '🤝'], [/agri|কৃষি/i, '🌾'], [/civic|নাগরিক/i, '⚖️'], [/financ|ফিন্যান্স/i, '💰'], [/busi|ব্যবসা/i, '💼']];
+  const chevron = dir => `<svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path d="${dir < 0 ? 'M15 5l-7 7 7 7' : 'M9 5l7 7-7 7'}" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  const emojiOf = subject => (EMOJI.find(([re]) => re.test(String(subject || ''))) || [0, '🎯'])[1];
+  const tile = (d, attrs, extra) => {
+    const th = themeOf(d.subject);
+    const pct = d.total ? Math.round(100 * d.done / d.total) : 0;
+    return `<button type="button" class="sz-card sz-deck szd" ${attrs} style="--a:${th[0]};--b:${th[1]}">
+        <span class="szd-icon" aria-hidden="true">${emojiOf(d.subject)}</span>
+        <span class="sz-grow"><b>${esc(d.topic)}</b><small>${esc(d.chapter)}</small>${extra || ''}<span class="sz-bar"><i style="width:${pct}%"></i></span></span>
+        <span class="sz-count ${d.done === d.total ? 'all' : ''}">${d.done === d.total ? '✓ ' : ''}${d.done}/${d.total}</span>
+      </button>`;
+  };
+
   async function loadDecks() {
     const box = deckBox;
     stopTimer();
@@ -48,12 +72,8 @@
           <input type="search" data-cardsearch placeholder="Search any word to find a topic" aria-label="Search flashcards" autocomplete="off" enterkeyhint="search"></label>
         <div data-cardfound hidden></div>
         <div data-decklist>` + subjects.map(subject => `
-        <h3 class="sz-h">${esc(subject)}</h3>
-        ${data.decks.map((d, i) => [d, i]).filter(([d]) => d.subject === subject).map(([d, i]) => `
-          <button type="button" class="sz-card sz-deck" data-deck="${i}">
-            <span class="sz-grow"><b>${esc(d.topic)}</b><small>${esc(d.chapter)}</small></span>
-            <span class="sz-count ${d.done === d.total ? 'all' : ''}">${d.done}/${d.total}</span>
-          </button>`).join('')}`).join('') + '</div>';
+        <h3 class="sz-h szd-h">${emojiOf(subject)} ${esc(subject)}</h3>
+        ${data.decks.map((d, i) => [d, i]).filter(([d]) => d.subject === subject).map(([d, i]) => tile(d, `data-deck="${i}"`)).join('')}`).join('') + '</div>';
       box.decks = data.decks;
     } catch (err) {
       if (box === deckBox) box.innerHTML = errorCard(err.message, 'data-reload-decks');
@@ -99,30 +119,67 @@
     return `<span class="sz-shots ${layoutOf(layout)} n${list.length}${mix}">${list.map(p => `<span class="sz-shot"><img src="${esc(safeUrl(p.url))}" alt="${esc(p.note || 'Picture on the card')}">${p.note ? `<em>${esc(p.note)}</em>` : ''}</span>`).join('')}</span>`;
   }
 
-  const face = (card, side) => `${card[side] ? `<span>${esc(card[side])}</span>` : ''}${shots(picsOf(card, side), card[`${side}_layout`])}`;
+  // Big text for short cards, smaller for long ones.
+  const sizeOf = (text, hasPics) => { const n = String(text || '').length; return hasPics ? (n > 60 ? 's' : 'm') : n <= 28 ? 'xl' : n <= 80 ? 'l' : n <= 180 ? 'm' : 's'; };
+  const faceHtml = (card, side, kind, hint) => {
+    const pics = shots(picsOf(card, side), card[`${side}_layout`]);
+    return `<span class="szc-face ${kind}"><em class="szc-pill">${kind === 'szc-front' ? '❓ Question' : '✅ Answer'}</em>
+      <span class="szc-body ${sizeOf(card[side], !!pics)}">${card[side] ? `<span>${esc(card[side])}</span>` : ''}${pics}</span>
+      <small class="szc-hint">${hint}</small></span>`;
+  };
 
   function showCard(dir) {
     stopTimer();
     const card = deck.cards[deck.index];
+    const last = deck.index === deck.cards.length - 1;
+    const th = themeOf(deck.tags.subject);
     deck.flipped = false;
-    // Drawn once, so turning the card over and back does not move the pictures.
-    deck.faces = { front: face(card, 'front'), back: face(card, 'back') };
     deckBox.innerHTML = `
-      <div class="sz-deckbar">
-        <button type="button" class="sz-link" data-reload-decks>← All topics</button>
-        <b>${deck.index + 1} / ${deck.cards.length}</b>
-      </div>
-      <p class="sz-small sz-path">${esc(deck.tags.subject)} › ${esc(deck.tags.topic)}</p>
-      <button type="button" class="sz-flip" data-flip aria-live="polite"></button>
-      <p class="sz-small sz-by">${card.mine ? 'Your own card' : `Made by ${esc(card.by)}`}</p>
-      <div class="sz-dwell" data-dwell></div>
-      <div class="sz-nav">
-        <button type="button" class="sz-btn plain" data-step="-1" ${deck.index === 0 ? 'disabled' : ''}>◀ Back</button>
-        <button type="button" class="sz-btn" data-step="1" ${deck.index === deck.cards.length - 1 ? 'disabled' : ''}>Next ▶</button>
+      <div class="szc" style="--f1:${th[0]};--f2:${th[1]};--b1:${th[2]};--b2:${th[3]}">
+        <div class="szc-top">
+          <button type="button" class="szc-topics" data-reload-decks>← Topics</button>
+          <span class="szc-count"><b>${deck.index + 1}</b> / ${deck.cards.length}</span>
+        </div>
+        <div class="szc-prog" role="progressbar" aria-label="Cards in this topic" aria-valuemin="1" aria-valuemax="${deck.cards.length}" aria-valuenow="${deck.index + 1}"><i style="width:${Math.round(100 * (deck.index + 1) / deck.cards.length)}%"></i></div>
+        <p class="szc-path"><span aria-hidden="true">${emojiOf(deck.tags.subject)}</span> ${esc(deck.tags.subject)} <span class="szc-sep">›</span> ${esc(deck.tags.topic)}</p>
+        <div class="szc-stage ${last ? '' : 'more'}">
+          <button type="button" class="szc-card" data-flip aria-live="polite" aria-label="Flashcard. Tap to turn it over.">
+            ${faceHtml(card, 'front', 'szc-front', '↻ Tap to see the answer')}
+            ${faceHtml(card, 'back', 'szc-rear', '↻ Tap to see the question')}
+          </button>
+        </div>
+        <div class="szc-nav">
+          <button type="button" class="szc-round" data-step="-1" aria-label="Previous card" ${deck.index === 0 ? 'disabled' : ''}>${chevron(-1)}</button>
+          <button type="button" class="szc-flipbtn" data-flip>↻ Flip card</button>
+          ${last ? '<button type="button" class="szc-round go fin" data-finish aria-label="Finish this topic">🏁</button>'
+            : '<button type="button" class="szc-round go" data-step="1" aria-label="Next card">' + chevron(1) + '</button>'}
+        </div>
+        <div class="sz-dwell" data-dwell></div>
+        <p class="szc-by">${card.mine ? '⭐ Your own card' : `Made by ${esc(card.by)}`} · swipe the card to move on</p>
       </div>`;
     paintFace();
-    if (dir) slideIn(deckBox.querySelector('[data-flip]'), dir);
+    if (dir) slideIn(deckBox.querySelector('.szc-stage'), dir);
+    else {   // a topic was just opened: bring the card and its buttons up to the top of the screen
+      const top = deckBox.querySelector('.szc');
+      if (top && top.getBoundingClientRect().top > 140) top.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }
     startDwell();
+  }
+
+  // The topic is finished: a little celebration, then study again or pick another topic.
+  function finishDeck() {
+    stopTimer();
+    const th = themeOf(deck.tags.subject);
+    const studied = deck.cards.filter(c => c.studied).length;
+    deckBox.innerHTML = `
+      <div class="szc szc-done" style="--f1:${th[0]};--f2:${th[1]}">
+        <div class="szc-burst" aria-hidden="true"><span>🎉</span><span>⭐</span><span>🏆</span><span>✨</span><span>🎊</span></div>
+        <h3>Topic complete!</h3>
+        <p class="szc-done-topic">${emojiOf(deck.tags.subject)} ${esc(deck.tags.topic)}</p>
+        <p>You went through <b>${deck.cards.length}</b> card${deck.cards.length === 1 ? '' : 's'}${studied ? ` · <b>${studied}</b> counted as studied` : ''}.</p>
+        <button type="button" class="szc-cta" data-restart>↻ Study again</button>
+        <button type="button" class="szc-cta alt" data-reload-decks>More topics</button>
+      </div>`;
   }
 
   // The new card slides in from the side it was swiped from (not when motion is turned off).
@@ -151,9 +208,12 @@
   }
 
   function paintFace() {
-    const el = deckBox.querySelector('[data-flip]');
-    el.className = `sz-flip ${deck.flipped ? 'back' : ''}`;
-    el.innerHTML = `<small>${deck.flipped ? 'Answer' : 'Tap to see the answer'}</small>${deck.flipped ? deck.faces.back : deck.faces.front}`;
+    const el = deckBox.querySelector('.szc-card');
+    if (!el) return;
+    el.classList.toggle('is-back', !!deck.flipped);
+    el.setAttribute('aria-label', deck.flipped ? 'Answer side. Tap to see the question.' : 'Question side. Tap to see the answer.');
+    const btn = deckBox.querySelector('.szc-flipbtn');
+    if (btn) btn.textContent = deck.flipped ? '↻ Show question' : '↻ Flip card';
   }
 
   const watching = () => !document.hidden && deckBox && deckBox.isConnected && deckBox.offsetParent !== null;
@@ -205,13 +265,8 @@
 
   function foundHtml(data) {
     if (!data.decks.length) return `<div class="sz-card sz-center">No topic matches “${esc(data.q)}”.<br><small>Try another word or a shorter part of it.</small></div>`;
-    return `<p class="sz-found">${data.decks.length} topic${data.decks.length === 1 ? '' : 's'} · best match first</p>` + data.decks.map((d, i) => `
-      <button type="button" class="sz-card sz-deck" data-sdeck="${i}">
-        <span class="sz-grow"><b>${esc(d.topic)}</b><small>${esc(d.subject)} · ${esc(d.chapter)}</small>
-          ${d.found.map(f => `<em class="sz-hit">${esc(f)}</em>`).join('')}
-          ${d.hits ? `<small class="sz-hits">${d.hits} card${d.hits === 1 ? '' : 's'} with this word</small>` : ''}</span>
-        <span class="sz-count ${d.done === d.total ? 'all' : ''}">${d.done}/${d.total}</span>
-      </button>`).join('');
+    return `<p class="sz-found">${data.decks.length} topic${data.decks.length === 1 ? '' : 's'} · best match first</p>` + data.decks.map((d, i) => tile(d, `data-sdeck="${i}"`,
+      `<small>${esc(d.subject)}</small>${d.found.map(f => `<em class="sz-hit">${esc(f)}</em>`).join('')}${d.hits ? `<small class="sz-hits">${d.hits} card${d.hits === 1 ? '' : 's'} with this word</small>` : ''}`)).join('');
   }
 
   function onDeckInput(e) {
@@ -238,11 +293,13 @@
 
   function onDeckClick(e) {
     if (Date.now() - swipedAt < 400) return;   // the end of a swipe is not a tap on the card
-    const t = e.target.closest('[data-deck], [data-sdeck], [data-flip], [data-step], [data-reload-decks]');
+    const t = e.target.closest('[data-deck], [data-sdeck], [data-flip], [data-step], [data-finish], [data-restart], [data-reload-decks]');
     if (!t) return;
     if (t.dataset.sdeck !== undefined) openDeck(deckBox.found[Number(t.dataset.sdeck)]);
     else if (t.dataset.deck !== undefined) openDeck(deckBox.decks[Number(t.dataset.deck)]);
     else if (t.hasAttribute('data-flip')) { deck.flipped = !deck.flipped; paintFace(); }
+    else if (t.hasAttribute('data-finish')) finishDeck();
+    else if (t.hasAttribute('data-restart')) { deck.index = 0; showCard(-1); }
     else if (t.dataset.step) { deck.index = Math.min(deck.cards.length - 1, Math.max(0, deck.index + Number(t.dataset.step))); showCard(Math.sign(Number(t.dataset.step))); }
     else loadDecks();
   }
