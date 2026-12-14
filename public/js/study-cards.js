@@ -43,13 +43,17 @@
       }
       const subjects = [...new Set(data.decks.map(d => d.subject))];
       const reading = data.version ? `<p class="sz-verline">Reading <b>${esc(data.version)}</b> where a card has a twin · <button type="button" data-szver>Change</button></p>` : '';
-      box.innerHTML = reading + subjects.map(subject => `
+      box.innerHTML = reading + `
+        <label class="sz-searchbox"><span aria-hidden="true">🔍</span>
+          <input type="search" data-cardsearch placeholder="Search any word to find a topic" aria-label="Search flashcards" autocomplete="off" enterkeyhint="search"></label>
+        <div data-cardfound hidden></div>
+        <div data-decklist>` + subjects.map(subject => `
         <h3 class="sz-h">${esc(subject)}</h3>
         ${data.decks.map((d, i) => [d, i]).filter(([d]) => d.subject === subject).map(([d, i]) => `
           <button type="button" class="sz-card sz-deck" data-deck="${i}">
             <span class="sz-grow"><b>${esc(d.topic)}</b><small>${esc(d.chapter)}</small></span>
             <span class="sz-count ${d.done === d.total ? 'all' : ''}">${d.done}/${d.total}</span>
-          </button>`).join('')}`).join('');
+          </button>`).join('')}`).join('') + '</div>';
       box.decks = data.decks;
     } catch (err) {
       if (box === deckBox) box.innerHTML = errorCard(err.message, 'data-reload-decks');
@@ -168,10 +172,49 @@
     else startDwell();
   });
 
+  // ── Search: any word, best match first ───────────────────────────────────────
+
+  let searchTimer = null;
+  let searchSeq = 0;
+
+  function foundHtml(data) {
+    if (!data.decks.length) return `<div class="sz-card sz-center">No topic matches “${esc(data.q)}”.<br><small>Try another word or a shorter part of it.</small></div>`;
+    return `<p class="sz-found">${data.decks.length} topic${data.decks.length === 1 ? '' : 's'} · best match first</p>` + data.decks.map((d, i) => `
+      <button type="button" class="sz-card sz-deck" data-sdeck="${i}">
+        <span class="sz-grow"><b>${esc(d.topic)}</b><small>${esc(d.subject)} · ${esc(d.chapter)}</small>
+          ${d.found.map(f => `<em class="sz-hit">${esc(f)}</em>`).join('')}
+          ${d.hits ? `<small class="sz-hits">${d.hits} card${d.hits === 1 ? '' : 's'} with this word</small>` : ''}</span>
+        <span class="sz-count ${d.done === d.total ? 'all' : ''}">${d.done}/${d.total}</span>
+      </button>`).join('');
+  }
+
+  function onDeckInput(e) {
+    if (!e.target.matches('[data-cardsearch]')) return;
+    const box = deckBox;
+    const q = e.target.value.trim();
+    clearTimeout(searchTimer);
+    const found = box.querySelector('[data-cardfound]');
+    const list = box.querySelector('[data-decklist]');
+    if (!q) { searchSeq++; found.hidden = true; list.hidden = false; return; }
+    searchTimer = setTimeout(async () => {
+      const mine = ++searchSeq;
+      try {
+        const data = await request('card_search', { q });
+        if (mine !== searchSeq || box !== deckBox || !box.contains(found)) return;
+        box.found = data.decks;
+        found.innerHTML = foundHtml(data);
+        found.hidden = false; list.hidden = true;
+      } catch (err) {
+        if (mine === searchSeq && box.contains(found)) { found.innerHTML = `<div class="sz-card sz-center">${esc(err.message)}</div>`; found.hidden = false; list.hidden = true; }
+      }
+    }, 300);
+  }
+
   function onDeckClick(e) {
-    const t = e.target.closest('[data-deck], [data-flip], [data-step], [data-reload-decks]');
+    const t = e.target.closest('[data-deck], [data-sdeck], [data-flip], [data-step], [data-reload-decks]');
     if (!t) return;
-    if (t.dataset.deck !== undefined) openDeck(deckBox.decks[Number(t.dataset.deck)]);
+    if (t.dataset.sdeck !== undefined) openDeck(deckBox.found[Number(t.dataset.sdeck)]);
+    else if (t.dataset.deck !== undefined) openDeck(deckBox.decks[Number(t.dataset.deck)]);
     else if (t.hasAttribute('data-flip')) { deck.flipped = !deck.flipped; paintFace(); }
     else if (t.dataset.step) { deck.index = Math.min(deck.cards.length - 1, Math.max(0, deck.index + Number(t.dataset.step))); showCard(); }
     else loadDecks();
@@ -542,7 +585,7 @@
   window.CCPCCards = {
     study(box, api) {
       request = api;
-      if (deckBox !== box) { deckBox = box; box.addEventListener('click', onDeckClick); }
+      if (deckBox !== box) { deckBox = box; box.addEventListener('click', onDeckClick); box.addEventListener('input', onDeckInput); }
       if (deck && box.querySelector('[data-flip]')) startDwell();
       else loadDecks();
     },

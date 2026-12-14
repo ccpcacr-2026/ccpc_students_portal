@@ -7,6 +7,7 @@ import { verifyQuizToken } from '../../../lib/quiz-token.mjs';
 import { levelFor, levelsFor, starSet, STAR_COLUMNS, decorateBoard } from '../../../lib/xp-core.mjs';
 import { cleanStarGyanix } from '../../../lib/shop-core.mjs';
 import { parseMediaUrl, versionOf, studentVersion } from '../../../lib/quiz-core.mjs';
+import { fuzzyQuery, fuzzyIndex, fuzzyScore } from '../../../lib/fuzzy.mjs';
 
 export const dynamic = 'force-dynamic';
 
@@ -141,6 +142,22 @@ async function profileOf(studentId) {
 // public.study_prefs keeps the version a student chose to read; without a choice
 // it is the version of the student's own section (Q.studentVersion).
 let twinCache = { at: 0, map: new Map() };
+
+// The approved cards of a class with their search words, kept a minute so typing is quick.
+const searchCache = new Map();   // class -> { at, rows }
+const cardWords = r => [
+  { text: r.topic, weight: 1 }, { text: r.chapter, weight: 0.8 }, { text: r.subject, weight: 0.6 },
+  { text: r.card && r.card.front, weight: 0.95 }, { text: r.card && r.card.back, weight: 0.75 },
+];
+async function classCards(className) {
+  const hit = searchCache.get(className);
+  if (hit && Date.now() - hit.at < 60 * 1000) return hit.rows;
+  const rows = await sbAll(`submissions?card_status=eq.approved&class_name=eq.${enc(className || '')}&select=id,subject,chapter,topic,version,card&order=id.asc`);
+  rows.forEach(r => { r.index = fuzzyIndex(cardWords(r)); });
+  searchCache.set(className, { at: Date.now(), rows });
+  if (searchCache.size > 30) searchCache.delete(searchCache.keys().next().value);
+  return rows;
+}
 
 async function twinMap() {
   if (Date.now() - twinCache.at < 30 * 1000) return twinCache.map;
@@ -467,6 +484,44 @@ const actions = {
     }
     const order = (a, b) => ['subject', 'chapter', 'topic'].reduce((r, k) => r || a[k].localeCompare(b[k], 'en', { numeric: true }), 0);
     return { my_class: me.class, decks: [...decks.values()].sort(order), version: ver.view, own_version: ver.own, chosen_version: ver.chosen };
+  },
+
+  // Any word → the topics that match, best match first. Typing mistakes and part words are
+  // fine, and a card is found by its front, its back, or its topic, chapter and subject, in
+  // either language of a Bangla / English pair.
+  async card_search(student, payload) {
+    const query = fuzzyQuery(String(payload.q ?? '').slice(0, 120));
+    if (!query.length) return { q: '', decks: [] };
+    const me = await profileOf(student);
+    const [rows, views, twinOf, ver] = await Promise.all([
+      classCards(me.class),
+      sbAll(`card_views?student_id=eq.${enc(student)}&studied_at=not.is.null&select=card_id&order=card_id.asc`),
+      twinMap(),
+      versionFor(student, me),
+    ]);
+    const done = new Set(views.map(v => v.card_id));
+    const byId = new Map(rows.map(r => [Number(r.id), r]));
+    const decks = new Map();
+    for (const { row: c, mate } of collapsePairs(rows, ver.view, twinOf)) {
+      const key = JSON.stringify([c.subject, c.chapter, c.topic]);
+      const deck = decks.get(key) || { subject: c.subject, chapter: c.chapter, topic: c.topic, total: 0, done: 0, score: 0, hits: 0, found: [] };
+      deck.total++;
+      if (done.has(c.id) || (mate && done.has(mate))) deck.done++;
+      const twin = mate ? byId.get(Number(mate)) : null;
+      const index = twin ? c.index.concat(twin.index) : c.index;
+      const score = fuzzyScore(query, index);
+      if (score) {
+        deck.score = Math.max(deck.score, score);
+        const content = fuzzyScore(query, index.slice(3, 5).concat(twin ? twin.index.slice(3, 5) : []));
+        if (content) { deck.hits++; deck.found.push({ id: c.id, front: String(c.card.front || c.card.back || '').slice(0, 90), score: content }); }
+      }
+      decks.set(key, deck);
+    }
+    const found = [...decks.values()].filter(d => d.score > 0)
+      .sort((a, b) => b.score - a.score || b.hits - a.hits || a.topic.localeCompare(b.topic, 'en', { numeric: true }))
+      .slice(0, 40)
+      .map(d => ({ ...d, score: Math.round(d.score * 100) / 100, found: d.found.sort((a, b) => b.score - a.score).slice(0, 2).map(f => f.front) }));
+    return { q: String(payload.q ?? '').slice(0, 120), decks: found, version: ver.view };
   },
 
   async cards(student, payload) {

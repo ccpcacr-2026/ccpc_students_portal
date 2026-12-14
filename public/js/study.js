@@ -19,7 +19,7 @@
   let seq = 0;
   let ver = null;        // { view, own, chosen }: the version being read (Bangla / English), kept for this student
 
-  const READS = new Set(['xp_total', 'status', 'get_xp', 'get_ranks', 'get_winners', 'history', 'get_version', 'set_version']);
+  const READS = new Set(['xp_total', 'status', 'get_xp', 'get_ranks', 'get_winners', 'history', 'get_version', 'set_version', 'card_search']);
 
   async function request(action, payload = {}) {
     let json;
