@@ -428,7 +428,7 @@ const actions = {
     const me = await profileOf(student);
     const filters = ['subject', 'chapter', 'topic'].map(k => `${k}=eq.${enc(String(payload[k] ?? ''))}`).join('&');
     const [rows, views] = await Promise.all([
-      sb(`submissions?card_status=eq.approved&class_name=eq.${enc(me.class || '')}&${filters}&select=id,author_type,student_id,student_name,student_section,card&order=id.asc&limit=200`),
+      sb(`submissions?card_status=eq.approved&class_name=eq.${enc(me.class || '')}&${filters}&select=id,author_type,student_id,student_name,student_section,card&order=id.asc&limit=1000`),
       sbAll(`card_views?student_id=eq.${enc(student)}&studied_at=not.is.null&select=card_id&order=card_id.asc`),
     ]);
     const done = new Set(views.map(v => v.card_id));
