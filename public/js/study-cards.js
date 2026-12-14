@@ -482,13 +482,28 @@
   }
 
   // Suggestions for subject, chapter and topic, narrowed by what is chosen above.
+  // The subject names of the NCTB textbooks, by class (same list as ccpc-teachers/public/js/qz-common.js: change both).
+  const NCTB_BANDS = [
+    { classes: ['one', 'two', 'three', 'four', 'five'], subjects: ['Bangla', 'English', 'Mathematics', 'Science', 'Bangladesh and Global Studies', 'Islam and Moral Education', 'Hindu Religion and Moral Education', 'Buddhist Religion and Moral Education', 'Christian Religion and Moral Education', 'Arts and Culture'] },
+    { classes: ['six', 'seven', 'eight'], subjects: ['Bangla', 'English', 'Mathematics', 'Science', 'Bangladesh and Global Studies', 'Digital Technology', 'Life and Livelihood', 'Islam and Moral Education', 'Hindu Religion and Moral Education', 'Buddhist Religion and Moral Education', 'Christian Religion and Moral Education', 'Health Protection', 'Arts and Culture'] },
+    { classes: ['nine', 'ten'], subjects: ['Bangla', 'English', 'Mathematics', 'ICT', 'Islam and Moral Education', 'Hindu Religion and Moral Education', 'Buddhist Religion and Moral Education', 'Christian Religion and Moral Education', 'Physics', 'Chemistry', 'Biology', 'Higher Mathematics', 'Accounting', 'Finance and Banking', 'Business Entrepreneurship', 'Geography and Environment', 'Economics', 'Bangladesh and Global Studies', 'History of Bangladesh and World Civilization', 'Civics and Citizenship', 'Agricultural Studies', 'Home Science', 'Fine Arts and Crafts', 'Music', 'Quran Majid and Tajweed', 'Hadith', 'Fiqh', 'Arabic 1st Paper', 'Arabic 2nd Paper'] },
+    { classes: ['eleven', 'twelve'], subjects: ['Bangla', 'English', 'ICT', 'Higher Mathematics', 'Physics', 'Chemistry', 'Biology', 'Statistics', 'Business Organisation and Management', 'Accounting', 'Economics', 'Logic', 'Civics', 'Geography', 'Psychology'] },
+  ];
+  const NUMBER_WORDS = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+  function nctbSubjects(className) {
+    const words = String(className || '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).map(w => NUMBER_WORDS[Number(w)] || w);
+    const bands = NCTB_BANDS.filter(b => words.some(w => b.classes.includes(w)));
+    return [...new Set((bands.length ? bands : NCTB_BANDS).flatMap(b => b.subjects))];
+  }
+
   function fillSuggestions(f) {
     const chosen = [f.class_name.value, f.subject.value.trim().toLowerCase(), f.chapter.value.trim().toLowerCase()];
     ['subject', 'chapter', 'topic'].forEach((name, i) => {
       const values = form.tags
         .filter(tag => tag.slice(0, i + 1).every((v, k) => (k === 0 ? v === chosen[0] : !chosen[k] || String(v).toLowerCase() === chosen[k])))
         .map(tag => tag[i + 1]);
-      makeBox.querySelector(`#sz-${name}`).innerHTML = [...new Set(values)].map(v => `<option value="${esc(v)}"></option>`).join('');
+      const shown = name === 'subject' ? [...values, ...nctbSubjects(f.class_name.value)] : values;
+      makeBox.querySelector(`#sz-${name}`).innerHTML = [...new Map(shown.map(v => [String(v).trim().toLowerCase(), v])).values()].map(v => `<option value="${esc(v)}"></option>`).join('');
     });
   }
 
