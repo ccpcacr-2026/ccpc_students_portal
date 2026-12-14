@@ -48,8 +48,8 @@
   // Days in a row with a quiz or a new card.
   function streakHtml() {
     const days = Number(jar.streak) || 0;
-    if (!days) return jar.studied_today === false ? '<div class="sz-streak">🔥 Study today to start a streak</div>' : '';
-    return `<div class="sz-streak">🔥 ${days}-day streak${jar.studied_today ? '' : ' · study today to keep it'}</div>`;
+    if (!days) return jar.studied_today === false ? ' · <span class="sz-streak">🔥 Study today to start a streak</span>' : '';
+    return ` · <span class="sz-streak"${jar.studied_today ? '' : ' title="Study today to keep it"'}>🔥 ${days}-day streak</span>`;
   }
 
   // ── Bangla Version / English Version ───────────────────────────────────────
@@ -103,8 +103,7 @@
         <div class="sz-grow">
           <div class="sz-jar-top"><b>${esc(level.name)}</b><span data-xp-total>${num(jar.total)} XP</span></div>
           <div class="sz-bar" role="progressbar" aria-valuenow="${level.progress}" aria-valuemin="0" aria-valuemax="100" aria-label="Progress to the next level"><i style="width:${level.progress}%"></i></div>
-          <div class="sz-small">${level.next === null ? 'Top level reached!' : `${num(level.next - jar.total)} XP to ${esc(level.next_name)}`} · ${num(jar.month)} this month</div>
-          ${streakHtml()}
+          <div class="sz-small">${level.next === null ? 'Top level reached!' : `${num(level.next - jar.total)} XP to ${esc(level.next_name)}`} ${streakHtml()} · ${num(jar.month)} this month</div>
         </div>
         <div class="sz-tools"><button type="button" class="sz-how" data-how aria-label="How to earn XP">?</button><button type="button" class="sz-how sz-fonts" data-szfont aria-label="Choose fonts" title="Fonts">Aa</button>${versionButton()}</div>
       </div>
