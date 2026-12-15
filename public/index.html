@@ -2,7 +2,9 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
+    <script src="/js/dark-mode.js?v=1"></script>
+    <script src="/js/mobile-fit.js?v=1"></script>
     <!-- This page is light-themed only — without this, some Android Chrome
          builds with "Force dark on websites" enabled will algorithmically
          dim/desaturate the whole page (background, cards, text alike) since
@@ -407,7 +409,7 @@
         .nav-item-btn.text-danger:hover { color: #fca5a5 !important; background: rgba(252,129,129,0.1) !important; }
 
         /* ── Content Area ────────────────────────────── */
-        .content-area { flex: 1; background: var(--bg); padding: 40px; min-height: 100vh; transition: margin 0.3s ease; }
+        .content-area { flex: 1; background: var(--bg); padding: 40px; min-height: 100vh; min-height: 100dvh; transition: margin 0.3s ease; }
 
         @media (min-width: 992px) {
             .sidebar-nav { display: flex; }
@@ -415,12 +417,12 @@
         }
 
         @media (max-width: 991px) {
-            .content-area { padding: 18px; padding-top: 88px; }
+            .content-area { padding: 18px; padding-top: calc(var(--mh-h, 70px) + 18px); }
         }
 
         /* ── Mobile Header ───────────────────────────── */
         .mobile-header {
-            position: fixed; top: 0; left: 0; right: 0; height: 70px;
+            position: fixed; top: 0; left: 0; right: 0; height: auto; min-height: 70px; padding-top: 6px; padding-bottom: 6px; box-sizing: border-box;
             background: rgba(255,255,255,0.96); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
             border-bottom: 1px solid var(--border-g); z-index: 1040;
             padding: 0 16px; display: none; align-items: center; gap: 12px;
@@ -734,7 +736,7 @@
         /* ── Responsive ──────────────────────────────── */
         @media (max-width: 991px) {
             :root { --radius-xl: 22px; --radius-lg: 16px; }
-            .content-area { padding: 14px !important; padding-top: 86px !important; }
+            .content-area { padding: 14px !important; padding-top: calc(var(--mh-h, 70px) + 16px) !important; }
             .card { padding: 1.2rem !important; margin-bottom: 1rem !important; border-radius: 20px !important; }
             .section-title { font-size: 1.15rem !important; margin-bottom: 1.2rem !important; }
             .hub-tab-container { padding: 5px; gap: 4px; border-radius: 18px; }
@@ -753,7 +755,7 @@
         }
 
         @media (max-width: 575px) {
-            .content-area { padding: 12px !important; padding-top: 86px !important; }
+            .content-area { padding: 12px !important; padding-top: calc(var(--mh-h, 70px) + 16px) !important; }
             .login-card { padding: 22px 18px; }
             .login-logo-ring { width: 80px; height: 80px; border-radius: 22px; }
             .login-title { font-size: 0.92rem; }
@@ -838,6 +840,7 @@
         </div>
         <div class="mh-right">
             <span id="xpSlotPhone"></span>
+            <button type="button" data-dark-toggle onclick="CCPC_DARK.toggle()" style="width:34px;height:34px;border-radius:10px;border:none;background:var(--p-surface,rgba(0,0,0,0.05));color:var(--primary);display:flex;align-items:center;justify-content:center;cursor:pointer"></button>
             <button onclick="switchTab('student-messages')" style="position:relative;width:34px;height:34px;border-radius:10px;border:none;background:var(--p-surface,rgba(0,0,0,0.05));color:var(--primary);display:flex;align-items:center;justify-content:center">
                 <i class="bi bi-envelope-fill"></i>
                 <span id="headerMsgBadge" class="hidden" style="position:absolute;top:-3px;right:-3px;min-width:16px;height:16px;padding:0 3px;border-radius:8px;background:#ef4444;color:#fff;font-size:0.6rem;font-weight:800;line-height:16px;text-align:center"></span>
@@ -851,7 +854,7 @@
 
     <div id="main-wrapper">
         <!-- Sidebar -->
-        <aside class="sidebar-nav hidden" id="sidebar-container">
+        <aside class="sidebar-nav hidden ccpc-keep-colors" id="sidebar-container">
             <div class="sidebar-brand">
                 <div class="sidebar-logo-box">
                     <img id="sidebar-logo" class="institute-logo-img" alt="CCPC" style="width:40px;height:40px">
@@ -860,6 +863,7 @@
                     <div class="t1">CCPC Portal</div>
                     <div class="t2" data-page-name>Home</div>
                 </div>
+                <button type="button" data-dark-toggle onclick="CCPC_DARK.toggle()" style="margin-left:auto;width:34px;height:34px;border-radius:10px;border:none;background:rgba(255,255,255,0.1);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer"></button>
             </div>
             <div id="sidebar-student-card" class="sidebar-student-card">
                 <div id="sidebar-student-avatar" class="sidebar-student-avatar">?</div>
@@ -3090,7 +3094,7 @@
                         // WITHOUT the smooth animation the shared scrollTo below uses, so
                         // this measurement reflects the settled (not mid-animation) offset.
                         window.scrollTo(0, 0);
-                        target.style.height = `calc(100vh - ${Math.round(target.getBoundingClientRect().top)}px)`;
+                        target.style.height = `calc(100dvh - ${Math.round(target.getBoundingClientRect().top)}px)`;
                         // Init lazily on first open; afterwards just recalc the map size —
                         // Leaflet was initialized while this pane was display:none and
                         // stays gray until invalidateSize() runs with the pane visible.
@@ -3164,7 +3168,7 @@
         window.addEventListener('resize', () => {
             const pane = document.getElementById('bus-tracking-content');
             if (pane && pane.classList.contains('active') && window.BusTracking) {
-                pane.style.height = `calc(100vh - ${Math.round(pane.getBoundingClientRect().top)}px)`;
+                pane.style.height = `calc(100dvh - ${Math.round(pane.getBoundingClientRect().top)}px)`;
                 BusTracking.refreshMapSize();
             }
         });

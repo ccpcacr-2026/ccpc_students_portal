@@ -56,7 +56,7 @@
   const keep = (key, v) => { try { localStorage.setItem(key, v); } catch (_) { /* private mode */ } };
 
   const CSS = `
-    .xpc{display:inline-flex;align-items:stretch;height:26px;flex:none;border-radius:99px;white-space:nowrap;font-family:inherit;color:#fff;
+    .xpc{display:inline-flex;align-items:stretch;min-height:26px;flex:none;border-radius:99px;white-space:nowrap;font-family:inherit;color:#fff;
       font-variant-numeric:tabular-nums;background:linear-gradient(110deg,#f59e0b,#ec4899 45%,#7c3aed 75%,#f59e0b);background-size:260% 100%;
       box-shadow:0 2px 8px rgba(124,58,237,.34);animation:xpc-flow 7s linear infinite}
     .xpc[hidden]{display:none}
@@ -82,7 +82,7 @@
     .xpc-float.up{background:#15803d}
     .xpc-float.down{background:#dc2626}
     .xpc-back{position:fixed;inset:0;z-index:99990;background:rgba(15,23,42,.55);display:flex;justify-content:flex-end;align-items:flex-start;padding:12px}
-    .xpc-sheet{width:100%;max-width:440px;height:min(700px,calc(100vh - 24px));display:flex;flex-direction:column;
+    .xpc-sheet{width:100%;max-width:440px;height:min(700px,calc(100dvh - 24px));display:flex;flex-direction:column;
       background:#fff;color:#1e293b;border-radius:22px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.35);font-family:inherit;text-align:left;animation:xpc-in .22s ease-out}
     .xpc-head{position:relative;padding:14px 56px 12px 14px;color:#fff;background:linear-gradient(135deg,#24124a,#6a3fd8)}
     .xpc-head [data-head]{display:flex;gap:12px;align-items:center;min-width:0}
