@@ -96,8 +96,24 @@
     node.appendChild(fb);
   }
 
-  function showAnswer(r) {
-    const m = add('a', esc(r.answer));
+  const sleep = ms => new Promise(res => setTimeout(res, ms));
+  const dotsHtml = '<span class="gy-dots" aria-label="Gyany is typing"><i></i><i></i><i></i></span>';
+  const pause = text => Math.min(1500, 450 + String(text).length * 9);   // a person needs a moment to type
+  // A longer answer arrives as a few short messages, like someone typing in a chat; steps stay together.
+  function chunks(text) {
+    const p = String(text || '').split(/\n{2,}/).map(s => s.trim()).filter(Boolean);
+    if (p.length <= 3) return p.length ? p : [String(text || '')];
+    return [p[0], p.slice(1, -1).join('\n\n'), p[p.length - 1]];
+  }
+  async function showAnswer(r, parts) {
+    parts = parts || chunks(r.answer);
+    let m = add('a', esc(parts[0]));
+    for (let i = 1; i < parts.length; i++) {
+      const dots = add('a', dotsHtml);
+      await sleep(Math.min(1200, 350 + parts[i].length * 7));
+      dots.remove();
+      m = add('a', esc(parts[i]));
+    }
     if (r.source === 'faq' || r.source === 'ai' || r.source === 'topic') feedback(m, r.log_id, 0);
     lastFaq = r.faq_id || null;
     if (r.related && r.related.length) chips('You may also ask', r.related, pick);
@@ -109,10 +125,14 @@
     if (!q || busy) return;
     busy = true; sendBtn.disabled = true; hideSug(); clearChips();
     add('u', esc(q));
-    const wait = add('a', '<span class="gy-dots" aria-label="Gyany is typing"><i></i><i></i><i></i></span>');
+    const wait = add('a', dotsHtml);
+    const t0 = Date.now();
     try {
       const r = await call('ask', { question: q, faq_id: faqId || undefined, prev_faq_id: lastFaq || undefined });
-      wait.remove(); showAnswer(r);
+      const parts = chunks(r.answer);
+      const left = pause(parts[0]) - (Date.now() - t0);
+      if (left > 0) await sleep(left);
+      wait.remove(); await showAnswer(r, parts);
     } catch (e) { wait.remove(); add('e', esc(e.message)); }
     busy = false; sendBtn.disabled = false; if (open) input.focus();
   }
