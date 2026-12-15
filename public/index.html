@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
+    <script src="/js/view-as.js?v=1"></script>
     <script src="/js/dark-mode.js?v=1"></script>
     <script src="/js/mobile-fit.js?v=1"></script>
     <!-- This page is light-themed only — without this, some Android Chrome
@@ -1877,6 +1878,23 @@
                             if(content) content.innerHTML = `<div class="alert alert-danger rounded-4">Connection Error: ${err.message}</div>`;
                         });
                     }
+                    return;
+                }
+
+                // Admin opened this tab from the staff portal ("View as user"): sign in as the
+                // chosen student with the signed ticket, never with a password. See js/view-as.js.
+                const _vasTicket = window.CCPCViewAs && window.CCPCViewAs.ticket();
+                if (_vasTicket) {
+                    portalFetch('viewas_login', { ticket: _vasTicket }).then(res => {
+                        if (res.result === 'success' && res.data) {
+                            loggedInStudent = { student_id: res.data.student_id, phone_number: '', _loginPhone: '', role: 'student', viewAs: true };
+                            window.CCPCViewAs.begin(res);
+                            showForm(res);
+                        } else {
+                            alert((res && res.message) || 'This link has expired. Open it again from Administration > View as user.');
+                            resetUI();
+                        }
+                    }).catch(err => { alert('Could not open this view: ' + (err && err.message ? err.message : err)); resetUI(); });
                     return;
                 }
 

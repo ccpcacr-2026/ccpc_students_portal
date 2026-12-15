@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { signQuizToken } from '../../../lib/quiz-token.mjs';
+import { signViewAs, verifyViewAs } from '../../../lib/viewas-token.mjs';
 
 const SB_URL = process.env.SUPABASE_URL;
 const SB_KEY = process.env.SUPABASE_SERVICE_KEY;
@@ -1222,6 +1223,39 @@ export async function POST(req) {
   }
 
   // ── Login ─────────────────────────────────────────────────────────────────
+  // ── Admin "view as this student" (opened from the staff portal) ───────────
+  // The staff server signs a short ticket after checking the Admin's own password;
+  // this exchanges it for what a normal sign-in returns, minus the PIN. The reply
+  // also carries a longer refresh ticket so reloading that tab keeps working until
+  // the Admin presses Exit (which closes the session in the log).
+  if (action === 'viewas_login' || action === 'viewas_end') {
+    const v = verifyViewAs(payload.ticket);
+    if (!v) return NextResponse.json({ result: 'error', message: 'This link has expired. Open it again from Administration > View as user.' });
+    const PUB = { 'Accept-Profile': 'public', 'Content-Profile': 'public' };
+    const logRows = v.log ? await sb(`view_as_log?id=eq.${v.log}&select=id,ended_at,mode`, 'GET', null, PUB) : [];
+    const logRow = Array.isArray(logRows) ? logRows[0] : null;
+    if (!logRow) return NextResponse.json({ result: 'error', message: 'This session is not in the log.' });
+    if (action === 'viewas_end') {
+      await sb(`view_as_log?id=eq.${v.log}&ended_at=is.null`, 'PATCH', { ended_at: new Date().toISOString() }, PUB);
+      return NextResponse.json({ result: 'success' });
+    }
+    if (logRow.ended_at) return NextResponse.json({ result: 'error', message: 'This session has ended.' });
+    const rows = await sb(`students_data?student_id=eq.${encodeURIComponent(v.student)}&select=*`);
+    if (!Array.isArray(rows) || !rows.length) return NextResponse.json({ result: 'error', message: 'Student not found.' });
+    const studentData = rows[0];
+    delete studentData.pin; // a credential: never sent to the browser
+    studentData.class_teacher_name = await _getClassTeacherName(studentData.class, studentData.section, studentData);
+    const subRows = await sb(`portal_submissions?student_id=eq.${encodeURIComponent(v.student)}&tab_name=eq.info`);
+    const existingInfo = (subRows && !subRows.error && subRows[0]) ? subRows[0].data : null;
+    // The log is the source of truth for the mode: a ticket made before editing was switched on never grants it.
+    const mode = logRow.mode === 'edit' && v.mode === 'edit' ? 'edit' : 'view';
+    return NextResponse.json({
+      result: 'success', data: studentData, existingInfo, submittedBefore: !!existingInfo,
+      quiz_token: signQuizToken(studentData.student_id), mode, log: v.log,
+      refresh: signViewAs({ student: v.student, admin: v.admin, mode, log: v.log, ttl: 8 * 60 * 60 * 1000 }),
+    });
+  }
+
   if (action === 'login') {
     const { student_id, phone_number } = payload;
     if (student_id === ADMIN_ID && phone_number === ADMIN_PASS) {
