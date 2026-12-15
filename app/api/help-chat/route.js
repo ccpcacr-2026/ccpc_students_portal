@@ -21,6 +21,8 @@ export async function POST(request) {
       case 'rate':    return NextResponse.json({ result: 'success', ...(await E.rate(who, { log_id: p.log_id, value: p.value })) });
       case 'history': return NextResponse.json({ result: 'success', items: await E.history(who) });
       case 'clear':   return NextResponse.json({ result: 'success', ...(await E.clearHistory(who)) });
+      case 'intro_check': return NextResponse.json({ result: 'success', ...(await E.introCheck(who)) });
+      case 'intro_done':  return NextResponse.json({ result: 'success', ...(await E.introDone(who)) });
       default:        return NextResponse.json({ result: 'error', message: 'Unknown action.' }, { status: 404 });
     }
   } catch (err) {

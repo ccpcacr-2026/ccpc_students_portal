@@ -39,6 +39,22 @@
   .gy-chips .h{font-size:11px;font-weight:800;color:#64748b;letter-spacing:.02em}
   .gy-chip{text-align:left;border:1px solid #bfdbfe;background:#eff6ff;color:#1e40af;border-radius:14px;padding:.4rem .7rem;font-size:13px;font-weight:600;cursor:pointer;min-height:36px;line-height:1.35}
   .gy-chip:hover{background:#dbeafe}
+  #gy-intro{position:fixed;right:1rem;z-index:9996;width:min(330px,calc(100vw - 2rem));background:#fff;border:1px solid #cbd5e1;border-radius:18px;padding:1rem 1rem .85rem;
+    box-shadow:0 20px 60px rgba(15,23,42,.3);font-family:inherit;color:#334155;display:none;animation:gyi .35s ease-out}
+  #gy-intro.show{display:block}
+  #gy-intro::after{content:"";position:absolute;right:20px;bottom:-8px;width:14px;height:14px;background:#fff;border-right:1px solid #cbd5e1;border-bottom:1px solid #cbd5e1;transform:rotate(45deg)}
+  #gy-intro h3{margin:0 0 .35rem;font-size:15px;font-weight:900;color:#0f172a;line-height:1.25;padding-right:1.5rem}
+  #gy-intro p{margin:0 0 .6rem;font-size:13px;line-height:1.5}
+  #gy-intro .x{position:absolute;top:.5rem;right:.55rem;width:30px;height:30px;border:0;background:transparent;border-radius:8px;cursor:pointer;font-size:15px;color:#64748b}
+  #gy-intro .qs{display:flex;flex-direction:column;gap:.3rem;margin-bottom:.7rem}
+  #gy-intro .qs button{text-align:left;border:1px solid #99f6e4;background:#f0fdfa;color:#0f766e;border-radius:10px;padding:.4rem .6rem;font-size:12.5px;font-weight:600;cursor:pointer;font-family:inherit}
+  #gy-intro .row{display:flex;gap:.5rem}
+  #gy-intro .go{flex:1;border:0;border-radius:10px;padding:.55rem .8rem;font-weight:800;font-size:13px;color:#fff;cursor:pointer;background:linear-gradient(135deg,#0f766e,#2563eb);font-family:inherit}
+  #gy-intro .later{border:1px solid #cbd5e1;background:#fff;color:#475569;border-radius:10px;padding:.55rem .8rem;font-weight:700;font-size:13px;cursor:pointer;font-family:inherit}
+  #gy-intro button:focus-visible{outline:3px solid #fbbf24;outline-offset:2px}
+  #gy-btn.pulse{animation:gyp 1.6s ease-in-out infinite}
+  @keyframes gyi{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+  @keyframes gyp{0%,100%{box-shadow:0 10px 28px rgba(15,118,110,.45),0 0 0 0 rgba(37,99,235,.5)}50%{box-shadow:0 10px 28px rgba(15,118,110,.45),0 0 0 12px rgba(37,99,235,0)}}
   .gy-dots{display:inline-flex;gap:4px;padding:.2rem 0} .gy-dots i{width:7px;height:7px;border-radius:50%;background:#94a3b8;animation:gyb 1s infinite ease-in-out}
   .gy-dots i:nth-child(2){animation-delay:.15s} .gy-dots i:nth-child(3){animation-delay:.3s}
   @keyframes gyb{0%,80%,100%{opacity:.3;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}
@@ -51,7 +67,7 @@
   #gy-send{border:0;border-radius:14px;padding:0 .9rem;min-height:42px;background:#0f766e;color:#fff;font-weight:800;cursor:pointer;font-size:14px}
   #gy-send:disabled{opacity:.5;cursor:default}
   @media(max-width:600px){#gy-win,body.aiw-on #gy-win{inset:0;right:0;bottom:0;width:100%;max-width:none;height:100dvh;border-radius:0;border:0}}
-  @media(prefers-reduced-motion:reduce){#gy-btn,.gy-dots i{transition:none;animation:none}}`;
+  @media(prefers-reduced-motion:reduce){#gy-btn,.gy-dots i,#gy-intro,#gy-btn.pulse{transition:none;animation:none}}`;
 
   const icon = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M9 10h.01M12 10h.01M15 10h.01"/></svg>';
 
@@ -175,7 +191,7 @@
     });
     const last = items[items.length - 1];
     lastFaq = last && last.faq_id || null;
-    add('a', items.length ? 'Welcome back! What would you like to know?' : 'Hello! I am Gyany. Ask me how to do something in the portal, in your own words. I can explain the screens and buttons.');
+    add('a', items.length ? 'Welcome back! What would you like to know?' : (cfg.portal === 'students' ? 'Hi! I am Gyany. 😊 Ask me how to do something in the portal, in your own words, and I will explain the steps.' : 'Hello! I am Gyany, the portal help assistant. Ask me how to find a screen or complete a task, in your own words.'));
     try { const s = await call('suggest', { q: '' }); chips(items.length ? 'Popular questions' : 'Try asking', s.items, pick); } catch (_) { /* optional */ }
     loaded = true; scroll();
   }
@@ -187,6 +203,7 @@
   }
 
   function setOpen(v) {
+    if (v && introEl) closeIntro(true);
     open = v; win.classList.toggle('open', v); btn.setAttribute('aria-expanded', String(v));
     if (v) { if (!loaded) loadHistory(); setTimeout(() => input.focus(), 50); scroll(); }
   }
@@ -213,6 +230,54 @@
     win.addEventListener('keydown', e => { if (e.key === 'Escape') setOpen(false); });
   }
 
+  // The welcome card: once per person, the first time they are in the portal after Gyany arrived.
+  const INTRO = {
+    students: {
+      title: 'Hi, I am Gyany! 👋',
+      text: 'I am your helper for this portal. Ask me how to see your routine, results, attendance or diary, or where to find anything. I explain the steps in simple words, in English or Bangla. Tap the round button any time.',
+      asks: ['How do I see my attendance?', 'Where do I find my results?', 'What is the Rewards Shop?'],
+    },
+    teachers: {
+      title: 'Meet Gyany, your help assistant',
+      text: 'Ask me how to find a screen or complete a task in the portal: attendance, routine, lesson plans, payslips, announcements and more. I only explain the steps; I cannot see your records or change anything. English or Bangla both work. The round button is always here.',
+      asks: ['How do I record attendance?', 'Where do I see my payslip?', 'How do I create a quiz?'],
+    },
+  };
+  let introEl = null, introTimer = null, introFor = '';
+  function closeIntro(markDone) {
+    clearTimeout(introTimer);
+    if (introEl) { introEl.remove(); introEl = null; }
+    btn.classList.remove('pulse');
+    if (markDone) {
+      try { localStorage.setItem('gy-intro-' + introFor, '1'); } catch (_) { /* private mode */ }
+      call('intro_done', {}).catch(() => {});
+    }
+  }
+  async function maybeIntro() {
+    const id = who;
+    if (!id || introEl || !btn.classList.contains('show')) return;
+    try { if (localStorage.getItem('gy-intro-' + id)) return; } catch (_) { /* ignore */ }
+    let r;
+    try { r = await call('intro_check', {}); } catch (_) { return; }
+    if (!r || !r.show || id !== who || open) { if (r && r.show === false) { try { localStorage.setItem('gy-intro-' + id, '1'); } catch (_) { /* ignore */ } } return; }
+    const t = INTRO[cfg.portal === 'students' ? 'students' : 'teachers'];
+    introFor = id;
+    introEl = document.createElement('div');
+    introEl.id = 'gy-intro'; introEl.setAttribute('role', 'region'); introEl.setAttribute('aria-label', 'Meet Gyany');
+    introEl.innerHTML = `<button type="button" class="x" aria-label="Close">✕</button><h3>${esc(t.title)}</h3><p>${esc(t.text)}</p>
+      <div class="qs">${t.asks.map((a, i) => `<button type="button" data-i="${i}">${esc(a)}</button>`).join('')}</div>
+      <div class="row"><button type="button" class="go">Start chatting</button><button type="button" class="later">Maybe later</button></div>`;
+    document.body.appendChild(introEl);
+    const rect = btn.getBoundingClientRect();
+    introEl.style.bottom = Math.max(12, window.innerHeight - rect.top + 14) + 'px';
+    introEl.classList.add('show'); btn.classList.add('pulse');
+    introEl.querySelector('.x').addEventListener('click', () => closeIntro(true));
+    introEl.querySelector('.later').addEventListener('click', () => closeIntro(true));
+    introEl.querySelector('.go').addEventListener('click', () => { closeIntro(true); setOpen(true); });
+    introEl.querySelectorAll('.qs button').forEach(b => b.addEventListener('click', () => { const q = t.asks[Number(b.dataset.i)]; closeIntro(true); setOpen(true); setTimeout(() => ask(q), loaded ? 0 : 700); }));
+    introTimer = setTimeout(() => closeIntro(true), 45000);   // not answered in 45 seconds: do not nag again
+  }
+
   // Show the button only while someone is signed in; a different person gets a fresh window.
   function watch() {
     let a = null;
@@ -220,7 +285,7 @@
     const id = a ? JSON.stringify(a.user_id || (a.token || '').split('.')[0] || '') : '';
     if (!a) { btn.classList.remove('show'); if (open) setOpen(false); who = ''; loaded = false; return; }
     btn.classList.add('show');
-    if (id !== who) { who = id; loaded = false; lastFaq = null; if (open) loadHistory(); }
+    if (id !== who) { closeIntro(false); who = id; loaded = false; lastFaq = null; if (open) loadHistory(); setTimeout(maybeIntro, 2500); }
   }
 
   window.GYANY = {
