@@ -1,8 +1,9 @@
 /* Gyany: the help chat. A round button at the bottom right opens a chat window where signed-in people
    ask how to use the portal. Answers come from saved answers first and Claude Haiku second (on the server).
-   The browser sends only what the person types: never the page, its fields or any records.
+   The browser sends what the person types plus the NAMES of the menus, tabs and buttons on their screen (never
+   records, table rows, numbers or what is typed in a field). An Admin can switch the screen names off.
    The same file is used by the staff portal and the student portal; each starts it with its own settings:
-     GYANY.start({ endpoint, portal, auth: () => ({ user_id }) | ({ token }) | null, lift: <px> }) */
+     GYANY.start({ endpoint, portal, auth: () => ({ user_id }) | ({ token }) | null, lift: <px>, screen: { page, menu, menuHidden, tabs, area } }) */
 (function () {
   'use strict';
   if (window.GYANY) return;
@@ -39,6 +40,11 @@
   .gy-chips .h{font-size:11px;font-weight:800;color:#64748b;letter-spacing:.02em}
   .gy-chip{text-align:left;border:1px solid #bfdbfe;background:#eff6ff;color:#1e40af;border-radius:14px;padding:.4rem .7rem;font-size:13px;font-weight:600;cursor:pointer;min-height:36px;line-height:1.35}
   .gy-chip:hover{background:#dbeafe}
+  .gy-chip.show{border-color:#86efac;background:#f0fdf4;color:#166534}
+  .gy-chip.show:hover{background:#dcfce7}
+  .gy-point{outline:3px solid #f59e0b!important;outline-offset:3px;border-radius:8px;animation:gyPoint 1s ease-in-out 6}
+  @keyframes gyPoint{50%{outline-color:rgba(245,158,11,.25);outline-offset:6px}}
+  @media(prefers-reduced-motion:reduce){.gy-point{animation:none}}
   #gy-intro{position:fixed;right:1rem;z-index:9996;width:min(330px,calc(100vw - 2rem));background:#fff;border:1px solid #cbd5e1;border-radius:18px;padding:1rem 1rem .85rem;
     box-shadow:0 20px 60px rgba(15,23,42,.3);font-family:inherit;color:#334155;display:none;animation:gyi .35s ease-out}
   #gy-intro.show{display:block}
@@ -70,6 +76,58 @@
   @media(prefers-reduced-motion:reduce){#gy-btn,.gy-dots i,#gy-intro,#gy-btn.pulse{transition:none;animation:none}}`;
 
   const icon = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M9 10h.01M12 10h.01M15 10h.01"/></svg>';
+
+  // What the person's screen shows right now: the NAMES of menus, tabs and buttons, nothing else. Never table rows,
+  // list items, numbers or what is typed in a field. The server keeps only short letters-only names and an Admin can
+  // switch this off. cfg.screen = { page, menu, menuHidden, tabs, area } as CSS selectors for the portal.
+  const SKIP = '#gy-win,#gy-btn,#gy-intro';
+  const labelOf = el => (el.getAttribute('aria-label') || el.textContent || '').replace(/\s+/g, ' ').trim();
+  const shown = el => { if (!el.isConnected) return false; const r = el.getBoundingClientRect(), cs = getComputedStyle(el); return cs.visibility !== 'hidden' && cs.display !== 'none' && r.width > 0 && r.height > 0; };
+  const niceLabel = t => t.length >= 2 && t.length <= 30 && !/\d/.test(t);
+  function gather() {
+    const sc = cfg && cfg.screen; if (!sc) return null;
+    const all = sel => (sel ? [...document.querySelectorAll(sel)].filter(e => !e.closest(SKIP)) : []);
+    const named = (els, needShown) => { const seen = new Set(), out = []; els.forEach(el => { if (needShown && !shown(el)) return; const t = labelOf(el); if (!niceLabel(t) || seen.has(t.toLowerCase())) return; seen.add(t.toLowerCase()); out.push({ label: t, el }); }); return out; };
+    const inData = el => el.closest('tr,td,th,li,table,select,option,[role=row],[role=listitem]') || (el.parentElement && [...el.parentElement.children].filter(n => n.tagName === el.tagName && n.className === el.className).length >= 6);
+    const area = sc.area ? document.querySelector(sc.area) : null, pg = sc.page ? document.querySelector(sc.page) : null;
+    return {
+      page: pg ? labelOf(pg) : '',
+      menu: named(all(sc.menu), !sc.menuHidden),
+      tabs: named(all(sc.tabs), true),
+      buttons: area ? named([...area.querySelectorAll('button,[role=button],a.btn,.btn')].filter(e => !e.closest(SKIP) && !inData(e)), true) : [],
+    };
+  }
+  function collectScreen() {
+    try {
+      const g = gather(); if (!g) return undefined;
+      const names = l => l.map(x => x.label);
+      return { page: g.page, menu: names(g.menu).slice(0, 40), tabs: names(g.tabs).slice(0, 20), buttons: names(g.buttons).slice(0, 30) };
+    } catch (_) { return undefined; }
+  }
+  // The "Show me" chips: open the menu, or point at the tab or button, on the person's own screen.
+  function act(a) {
+    const g = gather(); if (!g) return;
+    const same = x => x.label.toLowerCase() === String(a.label).toLowerCase();
+    const hit = a.type === 'open' ? g.menu.find(same) : (g.tabs.find(same) || g.buttons.find(same));
+    if (!hit) { add('a', esc('Sorry, I cannot find that on your screen any more.')); return; }
+    if (window.matchMedia('(max-width:600px)').matches) setOpen(false);   // the chat covers the whole phone screen
+    if (a.type === 'open') { (hit.el.closest('button,a') || hit.el).click(); return; }
+    hit.el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    hit.el.classList.add('gy-point');
+    setTimeout(() => hit.el.classList.remove('gy-point'), 7000);
+  }
+  function showMe(actions) {
+    const box = document.createElement('div');
+    box.className = 'gy-chips';
+    box.innerHTML = '<div class="h">I can show you</div>';
+    actions.forEach(a => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'gy-chip show'; b.textContent = (a.type === 'open' ? 'Open ' : 'Show me ') + a.label;
+      b.addEventListener('click', () => act(a));
+      box.appendChild(b);
+    });
+    body.appendChild(box); scroll();
+  }
 
   async function call(action, payload) {
     const a = cfg.auth();
@@ -132,6 +190,7 @@
     }
     if (r.source === 'faq' || r.source === 'ai' || r.source === 'topic') feedback(m, r.log_id, 0);
     lastFaq = r.faq_id || null;
+    if (r.actions && r.actions.length) showMe(r.actions);
     if (r.related && r.related.length) chips('You may also ask', r.related, pick);
     if (r.suggestions && r.suggestions.length) chips('Try asking', r.suggestions, pick);
   }
@@ -144,7 +203,7 @@
     const wait = add('a', dotsHtml);
     const t0 = Date.now();
     try {
-      const r = await call('ask', { question: q, faq_id: faqId || undefined, prev_faq_id: lastFaq || undefined });
+      const r = await call('ask', { question: q, faq_id: faqId || undefined, prev_faq_id: lastFaq || undefined, screen: collectScreen() });
       const parts = chunks(r.answer);
       const left = pause(parts[0]) - (Date.now() - t0);
       if (left > 0) await sleep(left);

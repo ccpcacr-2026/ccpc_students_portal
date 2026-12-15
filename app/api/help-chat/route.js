@@ -16,8 +16,8 @@ export async function POST(request) {
     const p = body.payload || {};
     const session = String(body.session || '').slice(0, 40);
     switch (body.action) {
-      case 'ask':     return NextResponse.json({ result: 'success', ...(await E.ask(who, { question: p.question, faq_id: p.faq_id, prev_faq_id: p.prev_faq_id, session })) });
-      case 'suggest': return NextResponse.json({ result: 'success', items: await E.suggest({ portal: who.portal, q: p.q }) });
+      case 'ask':     return NextResponse.json({ result: 'success', ...(await E.ask(who, { question: p.question, faq_id: p.faq_id, prev_faq_id: p.prev_faq_id, screen: p.screen, session })) });
+      case 'suggest': return NextResponse.json({ result: 'success', items: await E.suggest({ portal: who.portal, q: p.q, blocked: await E.blockedFor(who) }) });
       case 'rate':    return NextResponse.json({ result: 'success', ...(await E.rate(who, { log_id: p.log_id, value: p.value })) });
       case 'history': return NextResponse.json({ result: 'success', items: await E.history(who) });
       case 'clear':   return NextResponse.json({ result: 'success', ...(await E.clearHistory(who)) });
