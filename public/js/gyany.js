@@ -1,0 +1,215 @@
+/* Gyany: the help chat. A round button at the bottom right opens a chat window where signed-in people
+   ask how to use the portal. Answers come from saved answers first and Claude Haiku second (on the server).
+   The browser sends only what the person types: never the page, its fields or any records.
+   The same file is used by the staff portal and the student portal; each starts it with its own settings:
+     GYANY.start({ endpoint, portal, auth: () => ({ user_id }) | ({ token }) | null, lift: <px> }) */
+(function () {
+  'use strict';
+  if (window.GYANY) return;
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const session = Math.random().toString(36).slice(2) + Date.now().toString(36);
+  let cfg = null, btn, win, body, input, sugBox, sendBtn, timer = null, sugTimer = null, sugSeq = 0;
+  let who = '', loaded = false, busy = false, lastFaq = null, open = false;
+
+  const css = `
+  #gy-btn{position:fixed;right:1rem;bottom:1rem;z-index:9990;width:56px;height:56px;border-radius:50%;border:0;cursor:pointer;color:#fff;display:none;align-items:center;justify-content:center;
+    background:linear-gradient(135deg,#0f766e,#2563eb);box-shadow:0 10px 28px rgba(15,118,110,.45);transition:transform .15s}
+  #gy-btn.show{display:flex} #gy-btn:hover{transform:scale(1.06)} #gy-btn:active{transform:scale(.96)}
+  #gy-btn:focus-visible,#gy-win button:focus-visible,#gy-in:focus-visible{outline:3px solid #fbbf24;outline-offset:2px}
+  body.aiw-on #gy-btn{bottom:5.25rem}
+  #gy-win{position:fixed;right:1rem;bottom:5rem;z-index:9995;width:380px;max-width:calc(100vw - 2rem);height:min(620px,calc(100dvh - 7rem));display:none;flex-direction:column;overflow:hidden;
+    background:#fff;border:1px solid #e2e8f0;border-radius:20px;box-shadow:0 24px 70px rgba(15,23,42,.28);font-family:inherit;color:#334155}
+  body.aiw-on #gy-win{bottom:9.25rem;height:min(580px,calc(100dvh - 11rem))}
+  #gy-win.open{display:flex}
+  #gy-win header{display:flex;align-items:center;gap:.6rem;padding:.7rem .85rem;background:linear-gradient(135deg,#0f766e,#1d4ed8);color:#fff}
+  #gy-win header .av{width:36px;height:36px;border-radius:12px;background:rgba(255,255,255,.18);display:flex;align-items:center;justify-content:center;font-weight:900;font-size:18px}
+  #gy-win header .t{font-weight:900;font-size:14px;line-height:1.1} #gy-win header .s{font-size:11px;font-weight:600;opacity:.9;margin-top:2px}
+  #gy-win header .sp{flex:1}
+  #gy-win header button{background:rgba(255,255,255,.16);border:0;color:#fff;width:34px;height:34px;border-radius:10px;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:15px}
+  #gy-body{flex:1;overflow-y:auto;padding:.85rem;background:#f8fafc;display:flex;flex-direction:column;gap:.55rem;-webkit-overflow-scrolling:touch}
+  .gy-m{max-width:88%;padding:.55rem .75rem;border-radius:16px;font-size:14px;line-height:1.5;white-space:pre-wrap;word-break:break-word}
+  .gy-m.u{align-self:flex-end;background:#2563eb;color:#fff;border-bottom-right-radius:5px;font-weight:600}
+  .gy-m.a{align-self:flex-start;background:#fff;border:1px solid #e2e8f0;border-bottom-left-radius:5px}
+  .gy-m.e{align-self:flex-start;background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;font-weight:600}
+  .gy-day{align-self:center;font-size:11px;font-weight:700;color:#94a3b8;margin:.2rem 0}
+  .gy-fb{display:flex;gap:.35rem;margin-top:.35rem}
+  .gy-fb button{border:1px solid #e2e8f0;background:#f8fafc;border-radius:999px;padding:.15rem .6rem;font-size:13px;cursor:pointer;color:#64748b;min-height:30px}
+  .gy-fb button.on{background:#dcfce7;border-color:#86efac;color:#166534} .gy-fb button.on.no{background:#fee2e2;border-color:#fca5a5;color:#991b1b}
+  .gy-chips{display:flex;flex-direction:column;gap:.35rem;align-self:flex-start;max-width:92%}
+  .gy-chips .h{font-size:11px;font-weight:800;color:#64748b;letter-spacing:.02em}
+  .gy-chip{text-align:left;border:1px solid #bfdbfe;background:#eff6ff;color:#1e40af;border-radius:14px;padding:.4rem .7rem;font-size:13px;font-weight:600;cursor:pointer;min-height:36px;line-height:1.35}
+  .gy-chip:hover{background:#dbeafe}
+  .gy-dots{display:inline-flex;gap:4px;padding:.2rem 0} .gy-dots i{width:7px;height:7px;border-radius:50%;background:#94a3b8;animation:gyb 1s infinite ease-in-out}
+  .gy-dots i:nth-child(2){animation-delay:.15s} .gy-dots i:nth-child(3){animation-delay:.3s}
+  @keyframes gyb{0%,80%,100%{opacity:.3;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}
+  #gy-sug{display:none;border-top:1px solid #e2e8f0;background:#fff;max-height:170px;overflow-y:auto}
+  #gy-sug.show{display:block}
+  #gy-sug button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid #f1f5f9;background:#fff;padding:.5rem .85rem;font-size:13px;color:#334155;cursor:pointer;min-height:38px}
+  #gy-sug button:hover{background:#f0f9ff}
+  #gy-form{display:flex;gap:.5rem;padding:.6rem;border-top:1px solid #e2e8f0;background:#fff}
+  #gy-in{flex:1;border:1px solid #cbd5e1;border-radius:14px;padding:.55rem .75rem;font-size:15px;font-family:inherit;min-height:42px;color:#0f172a;background:#fff}
+  #gy-send{border:0;border-radius:14px;padding:0 .9rem;min-height:42px;background:#0f766e;color:#fff;font-weight:800;cursor:pointer;font-size:14px}
+  #gy-send:disabled{opacity:.5;cursor:default}
+  @media(max-width:600px){#gy-win,body.aiw-on #gy-win{inset:0;right:0;bottom:0;width:100%;max-width:none;height:100dvh;border-radius:0;border:0}}
+  @media(prefers-reduced-motion:reduce){#gy-btn,.gy-dots i{transition:none;animation:none}}`;
+
+  const icon = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M9 10h.01M12 10h.01M15 10h.01"/></svg>';
+
+  async function call(action, payload) {
+    const a = cfg.auth();
+    if (!a) throw new Error('Please sign in to use Gyany.');
+    const res = await fetch(cfg.endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, payload, session, ...a }) });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok || j.result === 'error') throw new Error(j.message || 'Gyany could not answer just now. Please try again.');
+    return j;
+  }
+
+  const scroll = () => { body.scrollTop = body.scrollHeight; };
+  function add(cls, html) { const d = document.createElement('div'); d.className = 'gy-m ' + cls; d.innerHTML = html; body.appendChild(d); scroll(); return d; }
+  const clearChips = () => body.querySelectorAll('.gy-chips').forEach(n => n.remove());
+
+  function chips(title, items, onPick) {
+    if (!items || !items.length) return;
+    const box = document.createElement('div');
+    box.className = 'gy-chips';
+    box.innerHTML = `<div class="h">${esc(title)}</div>`;
+    items.forEach(it => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'gy-chip'; b.textContent = it.question;
+      b.addEventListener('click', () => onPick(it));
+      box.appendChild(b);
+    });
+    body.appendChild(box); scroll();
+  }
+
+  function feedback(node, logId, rating) {
+    if (!logId) return;
+    const fb = document.createElement('div');
+    fb.className = 'gy-fb';
+    fb.innerHTML = '<button type="button" aria-label="This answer helped" title="This helped">👍</button><button type="button" class="no" aria-label="This answer did not help" title="This did not help">👎</button>';
+    const [up, down] = fb.children;
+    const mark = v => { up.className = v === 1 ? 'on' : ''; down.className = v === -1 ? 'on no' : 'no'; };
+    mark(rating);
+    const send = v => { mark(v); call('rate', { log_id: logId, value: v }).catch(() => {}); };
+    up.addEventListener('click', () => send(1));
+    down.addEventListener('click', () => send(-1));
+    node.appendChild(fb);
+  }
+
+  function showAnswer(r) {
+    const m = add('a', esc(r.answer));
+    if (r.source === 'faq' || r.source === 'ai' || r.source === 'topic') feedback(m, r.log_id, 0);
+    lastFaq = r.faq_id || null;
+    if (r.related && r.related.length) chips('You may also ask', r.related, pick);
+    if (r.suggestions && r.suggestions.length) chips('Try asking', r.suggestions, pick);
+  }
+
+  async function ask(text, faqId) {
+    const q = String(text || '').trim();
+    if (!q || busy) return;
+    busy = true; sendBtn.disabled = true; hideSug(); clearChips();
+    add('u', esc(q));
+    const wait = add('a', '<span class="gy-dots" aria-label="Gyany is typing"><i></i><i></i><i></i></span>');
+    try {
+      const r = await call('ask', { question: q, faq_id: faqId || undefined, prev_faq_id: lastFaq || undefined });
+      wait.remove(); showAnswer(r);
+    } catch (e) { wait.remove(); add('e', esc(e.message)); }
+    busy = false; sendBtn.disabled = false; if (open) input.focus();
+  }
+  const pick = it => ask(it.question, it.id);
+
+  function hideSug() { sugBox.classList.remove('show'); sugBox.innerHTML = ''; }
+  function typing() {
+    clearTimeout(sugTimer);
+    const q = input.value.trim();
+    if (q.length < 2) { hideSug(); return; }
+    const seq = ++sugSeq;
+    sugTimer = setTimeout(async () => {
+      try {
+        const r = await call('suggest', { q });
+        if (seq !== sugSeq || !input.value.trim()) return;
+        sugBox.innerHTML = '';
+        (r.items || []).forEach(it => {
+          const b = document.createElement('button');
+          b.type = 'button'; b.textContent = it.question;
+          b.addEventListener('click', () => { input.value = ''; pick(it); });
+          sugBox.appendChild(b);
+        });
+        sugBox.classList.toggle('show', !!sugBox.children.length);
+      } catch (_) { hideSug(); }
+    }, 250);
+  }
+
+  const dayLabel = iso => { try { return new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }); } catch (_) { return ''; } };
+
+  async function loadHistory() {
+    body.innerHTML = '';
+    let items = [];
+    try { items = (await call('history', {})).items || []; } catch (_) { /* start fresh */ }
+    let day = '';
+    items.forEach(h => {
+      const d = dayLabel(h.at);
+      if (d && d !== day) { day = d; const t = document.createElement('div'); t.className = 'gy-day'; t.textContent = d; body.appendChild(t); }
+      add('u', esc(h.question));
+      if (h.answer) { const m = add('a', esc(h.answer)); if (['faq', 'ai', 'topic'].includes(h.source)) feedback(m, h.id, h.rating || 0); }
+    });
+    const last = items[items.length - 1];
+    lastFaq = last && last.faq_id || null;
+    add('a', items.length ? 'Welcome back! What would you like to know?' : 'Hello! I am Gyany. Ask me how to do something in the portal, in your own words. I can explain the screens and buttons.');
+    try { const s = await call('suggest', { q: '' }); chips(items.length ? 'Popular questions' : 'Try asking', s.items, pick); } catch (_) { /* optional */ }
+    loaded = true; scroll();
+  }
+
+  async function clearChat() {
+    if (!confirm('Clear this chat from your screen?')) return;
+    try { await call('clear', {}); } catch (_) { /* keep going */ }
+    lastFaq = null; loaded = false; await loadHistory();
+  }
+
+  function setOpen(v) {
+    open = v; win.classList.toggle('open', v); btn.setAttribute('aria-expanded', String(v));
+    if (v) { if (!loaded) loadHistory(); setTimeout(() => input.focus(), 50); scroll(); }
+  }
+
+  function build() {
+    const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
+    btn = document.createElement('button');
+    btn.id = 'gy-btn'; btn.type = 'button'; btn.setAttribute('aria-label', 'Open Gyany, the help chat'); btn.setAttribute('aria-expanded', 'false'); btn.innerHTML = icon;
+    if (cfg.lift) btn.style.bottom = cfg.lift + 'px';
+    win = document.createElement('div');
+    win.id = 'gy-win'; win.setAttribute('role', 'dialog'); win.setAttribute('aria-label', 'Gyany help chat');
+    win.innerHTML = `<header><div class="av">G</div><div><div class="t">Gyany</div><div class="s">Your help chat</div></div><div class="sp"></div>
+      <button type="button" id="gy-clear" aria-label="Clear chat" title="Clear chat">🗑</button><button type="button" id="gy-close" aria-label="Close chat" title="Close">✕</button></header>
+      <div id="gy-body" aria-live="polite"></div><div id="gy-sug"></div>
+      <form id="gy-form" autocomplete="off"><input id="gy-in" type="text" maxlength="400" placeholder="Ask how to do something…" aria-label="Your question"><button id="gy-send" type="submit">Send</button></form>`;
+    document.body.append(btn, win);
+    body = win.querySelector('#gy-body'); input = win.querySelector('#gy-in'); sugBox = win.querySelector('#gy-sug'); sendBtn = win.querySelector('#gy-send');
+    if (cfg.lift && window.matchMedia('(min-width:601px)').matches) win.style.bottom = (cfg.lift + 64) + 'px';
+    btn.addEventListener('click', () => setOpen(!open));
+    win.querySelector('#gy-close').addEventListener('click', () => setOpen(false));
+    win.querySelector('#gy-clear').addEventListener('click', clearChat);
+    win.querySelector('#gy-form').addEventListener('submit', e => { e.preventDefault(); const t = input.value; input.value = ''; ask(t); });
+    input.addEventListener('input', typing);
+    win.addEventListener('keydown', e => { if (e.key === 'Escape') setOpen(false); });
+  }
+
+  // Show the button only while someone is signed in; a different person gets a fresh window.
+  function watch() {
+    let a = null;
+    try { a = cfg.auth(); } catch (_) { a = null; }
+    const id = a ? JSON.stringify(a.user_id || (a.token || '').split('.')[0] || '') : '';
+    if (!a) { btn.classList.remove('show'); if (open) setOpen(false); who = ''; loaded = false; return; }
+    btn.classList.add('show');
+    if (id !== who) { who = id; loaded = false; lastFaq = null; if (open) loadHistory(); }
+  }
+
+  window.GYANY = {
+    start(options) {
+      if (cfg) return;
+      cfg = options;
+      const go = () => { build(); watch(); timer = setInterval(watch, 1500); };
+      if (document.body) go(); else document.addEventListener('DOMContentLoaded', go);
+    },
+    open() { if (cfg) setOpen(true); },
+  };
+})();
