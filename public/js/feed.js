@@ -16,6 +16,7 @@
     video: '<rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3z"/>',
     comment: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.8A8 8 0 1 1 21 12z"/>',
     share: '<path d="M14 4l7 7-7 7v-4C8 14 5 16 3 20c0-7 4-11 11-12z"/>',
+    move: '<path d="M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3"/>',
     link: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.500-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
     cap: '<path d="M22 10 12 5 2 10l10 5 10-5z"/><path d="M6 12.5V17c3 2.5 9 2.5 12 0v-4.500"/>',
     users: '<circle cx="9" cy="8" r="3.500"/><path d="M2.500 20a6.500 6.500 0 0 1 13 0M16 5a3.500 3.500 0 0 1 0 6.500M18 14a6 6 0 0 1 3.500 6"/>',
@@ -131,7 +132,14 @@ html.ccpc-dark .cf-sp button.on{background:rgba(59,130,246,.22);color:#93c5fd}
 .cf-sp i{min-width:19px;height:19px;padding:0 5px;border-radius:99px;background:#e41e3f;color:#fff;font-style:normal;font-size:11px;font-weight:700;line-height:19px;text-align:center}
 .cf-sp i[hidden]{display:none}
 .cf-spaces small{display:block;text-align:center;font-size:12px;color:var(--dim,#65676b)}
-.cf-coverbtn{position:absolute;right:10px;top:10px;z-index:2;display:flex;align-items:center;gap:7px;min-height:38px;padding:0 12px;border-radius:8px;background:rgba(255,255,255,.94);color:#17191c;font:600 13px system-ui,sans-serif;cursor:pointer;margin:0}
+.cf-coveracts{position:absolute;right:10px;top:10px;z-index:2;display:flex;gap:6px}
+.cf-coverbtn{display:flex;align-items:center;gap:7px;min-height:38px;padding:0 12px;border:0;border-radius:8px;background:rgba(255,255,255,.94);color:#17191c;font:600 13px system-ui,sans-serif;cursor:pointer;margin:0}
+.cf-coverbtn.pri{background:#1f3f8f;color:#fff}
+.cf-coverbtn:disabled{opacity:.6}
+.cf-coveracts[hidden],.cf-coverbtn[hidden]{display:none}
+.cf-coverdrag{position:absolute;inset:0;z-index:3;border-radius:inherit;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;box-shadow:inset 0 0 0 2px rgba(255,255,255,.9);display:flex;align-items:center;justify-content:center}
+.cf-coverdrag:active{cursor:grabbing}
+.cf-coverdrag span{margin-top:30px;padding:7px 13px;border-radius:999px;background:rgba(15,23,42,.72);color:#fff;font:600 12.5px system-ui,sans-serif;pointer-events:none}
 .cf.cf-bare{background:none;min-height:0;border-radius:0}
 .cf-emb .cf-main{max-width:640px;margin:0 auto;padding:4px 0 90px}
 .cf-emb .cf-card{margin:0}
@@ -732,12 +740,14 @@ html.ccpc-dark .cf-sp button.on{background:none;color:#e6e8eb}
     if (mySeq !== seq) return;
     const p = r.person;
     box.innerHTML = opts.embed ? '<div class="cf-pbody" style="display:contents"></div>' : `<div class="cf-card">
-        <div class="cf-cover"${r.cover ? ` style="background-image:url('${esc(r.cover)}')"` : ''}>${r.mine ? `<label class="cf-btn">${icon('photo', 18)} ${r.cover ? 'Change cover' : 'Add cover'}<input type="file" accept="image/*" hidden data-cover></label>` : ''}</div>
+        <div class="cf-cover"></div>
         <div class="cf-pinfo">${avatar(p, phone ? 108 : 132)}<h2>${esc(p.name)}</h2><p>${esc(p.sub)}</p>${r.bio ? `<p class="bio">${esc(r.bio)}</p>` : ''}
           ${r.mine ? '<button type="button" class="cf-btn pri" data-edit style="margin-top:6px">Edit profile</button>' : ''}</div>
         <div class="cf-ptabs"><button type="button" class="on" data-pt="posts">Posts</button><button type="button" data-pt="photos">Photos</button><button type="button" data-pt="about">About</button>${r.mine && opts.details ? '<button type="button" data-details>My details</button>' : ''}</div>
       </div><div class="cf-pbody" style="display:contents"></div>`;
     const body = box.querySelector('.cf-pbody');
+    const coverBox = box.querySelector('.cf-cover');
+    if (coverBox) cover(coverBox, opts.call, r);
     const labels = { from: 'From', hobbies: 'Hobbies', favourite: 'Favourite subject', aim: 'Aim in life', achievements: 'Achievements' };
     function show(tab) {
       box.querySelectorAll('[data-pt]').forEach(b => b.classList.toggle('on', b.dataset.pt === tab));
@@ -755,13 +765,6 @@ html.ccpc-dark .cf-sp button.on{background:none;color:#e6e8eb}
     }
     box.querySelectorAll('[data-pt]').forEach(b => b.addEventListener('click', () => show(b.dataset.pt)));
     box.querySelector('[data-details]')?.addEventListener('click', () => opts.details());
-    const cover = box.querySelector('[data-cover]');
-    if (cover) cover.addEventListener('change', async () => {
-      const f = cover.files[0];
-      if (!f) return;
-      toast('Uploading your cover photo…');
-      try { const path = await upload('photo', await shrink(f, 1600)); await call('profile_save', { cover_path: path }); go_('profile'); } catch (e) { fail(e); }
-    });
     box.querySelector('[data-edit]')?.addEventListener('click', editAbout);
     function editAbout() {
       const o = sheet('Edit profile', `<label><small>A few words about you</small><textarea rows="2" maxlength="300" data-k="bio">${esc(r.bio)}</textarea></label>
@@ -1092,32 +1095,94 @@ html.ccpc-dark .cf-sp button.on{background:none;color:#e6e8eb}
     if (!boot.me) { root.innerHTML = '<div class="cf-empty">The newsfeed is not open yet. It’s coming soon.</div>'; return; }
     if (options.post) go_('one', options.post); else go_(options.view || 'feed', options.arg);
   }
-  // The cover photo on the portal's own profile page, with a button to add or change it.
-  function cover(el, callFn) {
+  // A cover photo, showing the part its owner chose. The owner gets buttons to change it and to drag it
+  // into place. `known` is an already loaded profile; without it, this is the signed-in person's own cover.
+  function cover(el, callFn, known) {
     addStyle();
     opts = { ...(opts || {}), call: callFn };
-    const b = document.createElement('label');
-    b.className = 'cf-coverbtn';
-    b.innerHTML = `${icon('photo', 17)}<span>Add cover</span><input type="file" accept="image/*" hidden>`;
     el.style.position = 'relative';
-    el.appendChild(b);
-    const paint = url => {
-      if (url) { el.style.backgroundImage = `url("${String(url).replace(/"/g, '%22')}")`; el.style.backgroundSize = 'cover'; el.style.backgroundPosition = 'center'; }
-      b.querySelector('span').textContent = url ? 'Change cover' : 'Add cover';
+    let url = null, pos = { x: 50, y: 50 }, acts = null;
+    const place = p => { el.style.backgroundPosition = `${p.x}% ${p.y}%`; };
+    const paint = r => {
+      url = r.cover || null;
+      pos = r.cover_pos || { x: 50, y: 50 };
+      if (url) { el.style.backgroundImage = `url("${String(url).replace(/"/g, '%22')}")`; el.style.backgroundSize = 'cover'; place(pos); }
+      if (!acts) return;
+      acts.querySelector('label span').textContent = url ? 'Change cover' : 'Add cover';
+      acts.querySelector('[data-move]').hidden = !url;
     };
-    call('profile').then(r => paint(r.cover), () => b.remove());
-    b.querySelector('input').addEventListener('change', async e => {
-      const f = e.target.files[0];
-      e.target.value = '';
-      if (!f) return;
-      toast('Uploading your cover photo…');
-      try {
-        const path = await upload('photo', await shrink(f, 1600));
-        await call('profile_save', { cover_path: path });
-        paint((await call('profile')).cover);
-        toast('Cover photo saved.');
-      } catch (x) { fail(x); }
-    });
+    async function reposition(fresh) {
+      if (!url || el.querySelector('.cf-coverdrag')) return;
+      const img = new Image();
+      img.src = url;
+      try { await img.decode(); } catch { if (!fresh) fail(new Error('The photo could not be opened. Please try again.')); return; }
+      const box = el.getBoundingClientRect();
+      if (!box.width || !box.height || el.querySelector('.cf-coverdrag')) return;
+      const k = Math.max(box.width / img.naturalWidth, box.height / img.naturalHeight);
+      const room = { x: img.naturalWidth * k - box.width, y: img.naturalHeight * k - box.height };
+      if (room.x < 2 && room.y < 2) { if (!fresh) toast('This photo already fits the space exactly.'); return; }
+      const now = { ...pos };
+      const d = document.createElement('div');
+      d.className = 'cf-coverdrag';
+      d.tabIndex = 0;
+      d.innerHTML = '<div class="cf-coveracts"><button type="button" class="cf-coverbtn" data-no>Cancel</button><button type="button" class="cf-coverbtn pri" data-yes>Save</button></div><span>Drag the photo to fit</span>';
+      el.appendChild(d);
+      acts.hidden = true;
+      const clamp = v => Math.min(100, Math.max(0, v));
+      const move = (from, dx, dy) => {
+        if (room.x >= 2) now.x = clamp(from.x - dx / room.x * 100);
+        if (room.y >= 2) now.y = clamp(from.y - dy / room.y * 100);
+        place(now);
+      };
+      let from = null;
+      d.addEventListener('pointerdown', e => {
+        if (e.target.closest('button')) return;
+        from = { px: e.clientX, py: e.clientY, x: now.x, y: now.y };
+        try { d.setPointerCapture(e.pointerId); } catch { /* dragging still works inside the photo */ }
+      });
+      d.addEventListener('pointermove', e => { if (from) move(from, e.clientX - from.px, e.clientY - from.py); });
+      d.addEventListener('pointerup', () => { from = null; });
+      d.addEventListener('pointercancel', () => { from = null; });
+      d.addEventListener('keydown', e => {
+        const step = { ArrowUp: [0, 8], ArrowDown: [0, -8], ArrowLeft: [8, 0], ArrowRight: [-8, 0] }[e.key];
+        if (step && e.target === d) { e.preventDefault(); move({ ...now }, step[0], step[1]); }
+      });
+      const end = () => { d.remove(); acts.hidden = false; };
+      d.querySelector('[data-no]').addEventListener('click', () => { place(pos); end(); });
+      d.querySelector('[data-yes]').addEventListener('click', async e => {
+        const b = e.currentTarget;
+        b.disabled = true;
+        try {
+          await call('profile_save', { cover_pos: now });
+          pos = { ...now };
+          end();
+          toast('Cover photo saved.');
+        } catch (x) { b.disabled = false; fail(x); }
+      });
+    }
+    if (!known || known.mine) {
+      acts = document.createElement('div');
+      acts.className = 'cf-coveracts';
+      acts.innerHTML = `<button type="button" class="cf-coverbtn" data-move hidden>${icon('move', 17)}<span>Reposition</span></button><label class="cf-coverbtn">${icon('photo', 17)}<span>Add cover</span><input type="file" accept="image/*" hidden></label>`;
+      el.removeAttribute('aria-hidden');
+      el.appendChild(acts);
+      acts.querySelector('[data-move]').addEventListener('click', () => reposition(false));
+      acts.querySelector('input').addEventListener('change', async e => {
+        const f = e.target.files[0];
+        e.target.value = '';
+        if (!f) return;
+        toast('Uploading your cover photo…');
+        try {
+          const path = await upload('photo', await shrink(f, 1600));
+          await call('profile_save', { cover_path: path });
+          paint(await call('profile'));
+          toast('Cover photo saved.');
+          reposition(true);
+        } catch (x) { fail(x); }
+      });
+    }
+    if (known) paint(known);
+    else call('profile').then(paint, () => acts && acts.remove());
   }
   // Posts, Photos or About, drawn inside the portal's own profile page.
   // cfg: { call, tab: () => 'posts'|'photos'|'about', open: (view, arg) => void }
