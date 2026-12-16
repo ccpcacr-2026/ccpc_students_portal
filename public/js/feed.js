@@ -247,6 +247,13 @@ html.ccpc-dark .cf .cf-av i{color:#c3c9d3}
 .cf input[type=search].cf-find:focus{border-color:var(--acc)}
 .cf-post{padding-top:16px}
 .cf-head{gap:11px;padding:0 16px}
+.cf-club{padding-top:0;overflow:hidden}
+.cf-clubtag{display:flex;align-items:center;gap:8px;padding:9px 16px;margin-bottom:12px;border-bottom:1px solid var(--line);background:rgba(28,44,91,.05);font-size:13px;min-width:0}
+.cf-clubtag img{width:24px;height:24px;border-radius:7px;object-fit:cover;flex-shrink:0}
+.cf-clubtag span{min-width:0;overflow-wrap:anywhere}
+.cf-clubtag b{font-weight:600}
+.cf-clubtag em{margin-left:auto;flex-shrink:0;font-style:normal;font-size:11.5px;color:var(--dim)}
+.cf-ph .cf-clubtag{padding:8px 13px}
 .cf-who b{font-size:15px;line-height:1.3}
 .cf-who small{margin-top:1px;font-size:12.5px}
 .cf-body{padding:10px 16px 14px;font-size:15.5px;line-height:1.58}
@@ -470,7 +477,15 @@ html.ccpc-dark .cf-sp button.on{background:none;color:#e6e8eb}
     const eye = p.views == null ? '' : `<button type="button" class="cf-eye" data-do="viewers">${icon('eye', 17)}Seen by ${p.views}</button>`;
     return `<span>${p.total ? `${top} ${p.total}` : ''}</span>${eye}<span>${p.comments ? `${p.comments} comment${p.comments === 1 ? '' : 's'}` : ''}</span>`;
   }
+  function noticeHtml(p) {
+    return `<article class="cf-card cf-club" data-id="${esc(p.id)}">
+      <div class="cf-clubtag">${p.club.badge ? `<img src="${esc(p.club.badge)}" alt="" onerror="this.remove()">` : ''}<span><b>${esc(p.club.name)}</b>${p.club.branch ? ` · ${esc(p.club.branch)}` : ''}</span><em>Club notice</em></div>
+      ${headHtml(p.author, p.at)}
+      <div class="cf-body">${linkify(p.body)}</div>
+    </article>`;
+  }
   function postHtml(p) {
+    if (p.club) return noticeHtml(p);
     posts.set(p.id, p);
     const extra = (p.edited ? '<span>· Edited</span>' : '') + (p.is_pinned ? `<span>·</span>${icon('pin', 13)}` : '') + (p.is_public ? `<span>·</span>${icon('globe', 13)}` : '');
     const approved = p.status === 'approved';
@@ -614,7 +629,7 @@ html.ccpc-dark .cf-sp button.on{background:none;color:#e6e8eb}
     if (p.status === 'approved') items.push([p.saved ? 'Remove from saved' : 'Save post', 'save']);
     if (p.can.edit) items.push(['Edit post', 'edit']);
     if (p.can.pin) items.push([p.is_pinned ? 'Unpin from the top' : 'Pin to the top', 'pin']);
-    if (p.can.publish) items.push([p.is_public ? 'Make school-only again' : 'Make public (anyone on the internet)', 'public']);
+    if (p.can.publish) items.push([p.is_public ? 'Make CCPC-only again' : 'Make public (anyone on the internet)', 'public']);
     if (p.author.id !== boot.me.id) items.push(['Report post', 'report']);
     if (p.can.delete) items.push(['Delete post', 'delete', 1]);
     const o = sheet('Post options', `<div class="cf-menu">${items.map(i => `<button type="button" data-m="${i[1]}" class="${i[2] ? 'bad' : ''}">${esc(i[0])}</button>`).join('')}</div>`);
@@ -986,7 +1001,7 @@ html.ccpc-dark .cf-sp button.on{background:none;color:#e6e8eb}
   // The newsfeed and the Forum share one screen. This bar picks the space: the whole school,
   // a class, the staff room or the activity log. The portal supplies where each one leads.
   const SPACES = {
-    school: ['home', 'School', 'Everyone in the school can see these posts.'],
+    school: ['home', 'CCPC', 'Everyone in CCPC can see these posts.'],
     class: ['cap', 'Class', 'Posts for a class, its students and their teachers.'],
     staff: ['users', 'Staff room', 'Only teachers and staff can see these posts.'],
     activity: ['pulse', 'Activity', 'What colleagues have done in the portal lately.'],

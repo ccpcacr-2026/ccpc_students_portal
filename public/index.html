@@ -3610,7 +3610,7 @@
         const NOTIF_TYPE_ICON = {
             diary_entry: 'bi-journal-text', diary_discipline: 'bi-exclamation-triangle-fill',
             diary_case_committee: 'bi-people-fill', diary_reply: 'bi-reply-fill',
-            forum_post: 'bi-chat-square-text-fill', feed: 'bi-newspaper',
+            forum_post: 'bi-chat-square-text-fill', feed: 'bi-newspaper', club_notice: 'bi-people-fill',
             group_form_revision: 'bi-arrow-counterclockwise',
             group_form_review_approved: 'bi-check-circle-fill',
             group_form_review_rejected: 'bi-x-circle-fill',
@@ -3692,6 +3692,9 @@
                 if (d.diary_entry_id) setTimeout(() => _scrollHighlight('diary-entry-' + d.diary_entry_id), 500);
             } else if (n.type === 'feed' && d.feed_post_id) {
                 window._feedOpenPost = String(d.feed_post_id);
+                switchTab('newsfeed');
+            } else if (n.type === 'club_notice' && d.club_notice_id) {
+                window._feedOpenPost = 'club-' + d.club_notice_id;
                 switchTab('newsfeed');
             } else if (n.type === 'forum_post' || n.type === 'forum_mention' || n.type === 'forum_reply') {
                 switchTab('student-forum');
@@ -9196,6 +9199,6 @@
         // Gyany, the help chat: shown only while a student is signed in (the pass is read each time a question is sent)
         GYANY.start({ endpoint: '/api/help-chat', portal: 'students', screen: { page: '[data-page-name]', menu: '#bottom-nav-container .nav-item-btn', menuHidden: true, tabs: '.hub-tab-btn', area: '.content-area' }, auth: function () { return window._quizToken ? { token: window._quizToken } : null; } });
     </script>
-<script src="/js/feed.js?v=9"></script>
+<script src="/js/feed.js?v=10"></script>
 </body>
 </html>
