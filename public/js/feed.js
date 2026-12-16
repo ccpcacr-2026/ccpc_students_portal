@@ -21,6 +21,7 @@
     pin: '<path d="M9 3h6l-1 7 4 3v2H6v-2l4-3zM12 15v6"/>',
     globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
     back: '<path d="M15 5l-7 7 7 7"/>',
+    card: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path d="M6 16c.6-1.6 1.6-2.3 3-2.3s2.4.7 3 2.3M15 10h3M15 14h3"/>',
     x: '<path d="M6 6l12 12M18 6 6 18"/>',
   };
   const icon = (n, s) => `<svg width="${s || 20}" height="${s || 20}" viewBox="0 0 24 24" fill="${n === 'more' ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[n]}</svg>`;
@@ -183,6 +184,11 @@ html.ccpc-dark .cf{--bg:#18191a;--card:#242526;--ink:#e4e6eb;--dim:#b0b3b8;--lin
 .cf-hits{display:flex;flex-direction:column}
 .cf-hits:not(:empty){border:1px solid var(--line);border-radius:12px;padding:4px 8px}
 .cf-rep{border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.cf-ph .cf-ptabs{gap:2px;padding:4px}
+.cf-ph .cf-ptabs button{flex:1 1 auto;padding:0 3px !important;white-space:nowrap;font-size:13.5px !important}
+.cf.cf-switch{min-height:0;display:flex;gap:4px;padding:4px;background:var(--card);border:1px solid var(--line);border-radius:12px;width:calc(100% - 16px);max-width:560px;margin:8px auto 12px}
+.cf-switch button{flex:1;min-width:0;min-height:44px;display:flex !important;align-items:center;justify-content:center;gap:6px;border-radius:9px !important;font-weight:600 !important;font-size:13px !important;color:var(--dim) !important}
+.cf-switch button.on{color:var(--acc) !important;background:var(--soft) !important}
 @media (prefers-reduced-motion:reduce){.cf *{transition:none !important}}
 `;
 
@@ -523,7 +529,7 @@ html.ccpc-dark .cf{--bg:#18191a;--card:#242526;--ink:#e4e6eb;--dim:#b0b3b8;--lin
         <div class="cf-cover"${r.cover ? ` style="background-image:url('${esc(r.cover)}')"` : ''}>${r.mine ? `<label class="cf-btn">${icon('photo', 18)} ${r.cover ? 'Change cover' : 'Add cover'}<input type="file" accept="image/*" hidden data-cover></label>` : ''}</div>
         <div class="cf-pinfo">${avatar(p, phone ? 108 : 132)}<h2>${esc(p.name)}</h2><p>${esc(p.sub)}</p>${r.bio ? `<p class="bio">${esc(r.bio)}</p>` : ''}
           ${r.mine ? '<button type="button" class="cf-btn pri" data-edit style="margin-top:6px">Edit profile</button>' : ''}</div>
-        <div class="cf-ptabs"><button type="button" class="on" data-pt="posts">Posts</button><button type="button" data-pt="photos">Photos</button><button type="button" data-pt="about">About</button></div>
+        <div class="cf-ptabs"><button type="button" class="on" data-pt="posts">Posts</button><button type="button" data-pt="photos">Photos</button><button type="button" data-pt="about">About</button>${r.mine && opts.details ? '<button type="button" data-details>My details</button>' : ''}</div>
       </div><div class="cf-pbody" style="display:contents"></div>`;
     const body = box.querySelector('.cf-pbody');
     const labels = { from: 'From', hobbies: 'Hobbies', favourite: 'Favourite subject', aim: 'Aim in life', achievements: 'Achievements' };
@@ -541,6 +547,7 @@ html.ccpc-dark .cf{--bg:#18191a;--card:#242526;--ink:#e4e6eb;--dim:#b0b3b8;--lin
       }
     }
     box.querySelectorAll('[data-pt]').forEach(b => b.addEventListener('click', () => show(b.dataset.pt)));
+    box.querySelector('[data-details]')?.addEventListener('click', () => opts.details());
     const cover = box.querySelector('[data-cover]');
     if (cover) cover.addEventListener('change', async () => {
       const f = cover.files[0];
@@ -723,14 +730,24 @@ html.ccpc-dark .cf{--bg:#18191a;--card:#242526;--ink:#e4e6eb;--dim:#b0b3b8;--lin
     else if (act === 'report-comment') reportSheet(id, b.dataset.cid);
   }
 
+  function addStyle() {
+    if (document.getElementById('cf-style')) return;
+    const st = document.createElement('style');
+    st.id = 'cf-style'; st.textContent = CSS;
+    document.head.appendChild(st);
+  }
+  // The bar above the portal's own profile screen ("My details"), leading back to the newsfeed.
+  function switcher(el, go) {
+    addStyle();
+    el.className = 'cf cf-switch';
+    el.innerHTML = `<button type="button" data-s="feed">${icon('home', 19)}<span>Newsfeed</span></button><button type="button" data-s="profile">${icon('user', 19)}<span>My profile</span></button><button type="button" class="on" aria-current="page">${icon('card', 19)}<span>My details</span></button>`;
+    el.onclick = e => { const b = e.target.closest('[data-s]'); if (b) go(b.dataset.s); };
+  }
+
   let mq = null;
   async function mount(el, options) {
     opts = options;
-    if (!document.getElementById('cf-style')) {
-      const st = document.createElement('style');
-      st.id = 'cf-style'; st.textContent = CSS;
-      document.head.appendChild(st);
-    }
+    addStyle();
     if (root) root.removeEventListener('click', onClick);
     root = el;
     root.classList.add('cf');
@@ -746,5 +763,5 @@ html.ccpc-dark .cf{--bg:#18191a;--card:#242526;--ink:#e4e6eb;--dim:#b0b3b8;--lin
     if (options.post) go_('one', options.post); else go_(options.view || 'feed');
   }
 
-  window.CCPCFeed = { mount };
+  window.CCPCFeed = { mount, switcher };
 })();

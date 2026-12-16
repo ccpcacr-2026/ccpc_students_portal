@@ -1576,18 +1576,38 @@
         function loadNewsfeed() {
             const root = document.getElementById('newsfeed-root');
             if (!root || !window.CCPCFeed) return;
-            const post = window._feedOpenPost || null;
-            window._feedOpenPost = null;
-            window.CCPCFeed.mount(root, { call: _feedCall, post });
+            const post = window._feedOpenPost || null, view = window._feedOpenView || null;
+            window._feedOpenPost = window._feedOpenView = null;
+            window.CCPCFeed.mount(root, { call: _feedCall, post, view, details: () => switchTab('profile') });
         }
-        // The menu item shows only once the newsfeed is open to students.
+        // Newsfeed and profile are one entry at the top of the menu, with Personal Hub
+        // as its "My details" tab. While the newsfeed is closed, Personal Hub stays.
         function _feedNavSync() {
-            const show = on => document.querySelectorAll('[data-tab-id="newsfeed"]').forEach(el => { el.style.display = on ? '' : 'none'; });
-            show(false);
+            const set = on => {
+                window._feedOn = on;
+                document.querySelectorAll('[data-tab-id="newsfeed"]').forEach(el => { el.style.display = on ? '' : 'none'; });
+                document.querySelectorAll('[data-tab-id="profile"]').forEach(el => { el.style.display = on ? 'none' : ''; });
+                _feedDetailsBar();
+                _refreshHomeGridIfVisible();
+            };
+            set(false);
             setTimeout(() => {
-                show(false);
-                _feedCall('boot').then(r => show(!!(r && r.me)), () => {});
+                set(false);
+                _feedCall('boot').then(r => set(!!(r && r.me)), () => {});
             }, 0);
+        }
+        function _feedDetailsBar() {
+            const pane = document.getElementById('profile-content');
+            let bar = document.getElementById('feed-details-bar');
+            if (!window._feedOn || !pane || !window.CCPCFeed) { if (bar) bar.remove(); return; }
+            if (!bar || bar.nextElementSibling !== pane) {
+                if (bar) bar.remove();
+                bar = document.createElement('div');
+                bar.id = 'feed-details-bar';
+                pane.parentNode.insertBefore(bar, pane);
+                CCPCFeed.switcher(bar, v => { window._feedOpenView = v; switchTab('newsfeed'); });
+            }
+            bar.style.display = pane.classList.contains('active') ? '' : 'none';
         }
 
         // The quiz API asks for this when its pass has expired.
@@ -3066,7 +3086,7 @@
             // instead of leaving a blank content area with everything hidden
             // and no fallback, which is strictly worse than the grid simply
             // not appearing.
-            const items = Array.from(document.querySelectorAll('#bottom-nav-container .nav-item-btn[data-tab-id]'));
+            const items = Array.from(document.querySelectorAll('#bottom-nav-container .nav-item-btn[data-tab-id]')).filter(b => b.style.display !== 'none');
             const html = !items.length
                 ? `<div class="text-center text-muted small fw-800 py-5">No modules available yet.</div>`
                 : `<div class="row g-3">${items.map((btn, idx) => {
@@ -3233,8 +3253,10 @@
                 }
             }
             
+            _feedDetailsBar();
+            const navId = id === 'profile' && window._feedOn ? 'newsfeed' : id;
             document.querySelectorAll('.nav-item-btn').forEach(btn => {
-                if (btn.dataset.tabId === id) btn.classList.add('active'); else btn.classList.remove('active');
+                if (btn.dataset.tabId === navId) btn.classList.add('active'); else btn.classList.remove('active');
             });
             window.scrollTo({ top: 0, behavior: 'smooth' });
         }
@@ -5217,11 +5239,11 @@
                 if(_sbId)   _sbId.textContent  = 'ID: ' + loggedInStudent.student_id + _classInfo;
                 if(_sbCard) _sbCard.style.display = 'flex';
 
-                addNav('dashboard', 'Dashboard', 'bi-grid-1x2-fill', true);
-                addNav('newsfeed', 'Newsfeed', 'bi-newspaper');
-                _feedNavSync();
-                addNav('quizzes', 'Study Zone', 'bi-controller');
+                addNav('newsfeed', 'Newsfeed & Profile', 'bi-newspaper');
                 addNav('profile', 'Personal Hub', 'bi-person-badge-fill');
+                _feedNavSync();
+                addNav('dashboard', 'Dashboard', 'bi-grid-1x2-fill', true);
+                addNav('quizzes', 'Study Zone', 'bi-controller');
                 addNav('schedule', 'Schedule', 'bi-calendar3');
                 addNav('attendance', 'Attendance', 'bi-fingerprint');
                 addNav('announcements', 'Announcements', 'bi-megaphone-fill');
@@ -9069,6 +9091,6 @@
         // Gyany, the help chat: shown only while a student is signed in (the pass is read each time a question is sent)
         GYANY.start({ endpoint: '/api/help-chat', portal: 'students', screen: { page: '[data-page-name]', menu: '#bottom-nav-container .nav-item-btn', menuHidden: true, tabs: '.hub-tab-btn', area: '.content-area' }, auth: function () { return window._quizToken ? { token: window._quizToken } : null; } });
     </script>
-<script src="/js/feed.js?v=1"></script>
+<script src="/js/feed.js?v=2"></script>
 </body>
 </html>
