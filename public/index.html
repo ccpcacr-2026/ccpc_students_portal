@@ -520,8 +520,6 @@
         #profile-tabs button { min-height: 44px; padding: 0 16px; border: 0; background: none; color: #5f6670; font-size: 14.5px; font-weight: 500; box-shadow: inset 0 -2px 0 transparent; }
         #profile-tabs button.on { color: #17191c; font-weight: 600; box-shadow: inset 0 -2px 0 #1f3f8f; }
         @media (max-width: 767px) { #profile-tabs { padding: 0; } #profile-tabs button { flex: 1; padding: 0 4px; font-size: 13.5px; } }
-        html.ccpc-dark #profile-tabs { background: #1b1e23; border-color: #2d3239; }
-        html.ccpc-dark #profile-tabs button.on { color: #e6e8eb; }
         #profile-cover { height: 150px; background-color: #1c2c5b; border-radius: 10px; margin-bottom: 12px; }
         @media (max-width: 767px) { #profile-cover { height: 116px; } }
         #profile-content.pf-social > :not(#profile-cover):not(#profile-tabs):not(#profile-feed) { display: none !important; }
@@ -1599,10 +1597,15 @@
         function _classSeenKey() { return 'ccpc_class_seen_' + ((loggedInStudent && loggedInStudent.student_id) || ''); }
         function _feedSpaces() {
             return {
-                keys: ['school', 'class'],
+                keys: ['school', 'class', 'club'],
+                openPost: id => _notifNavigate({ type: 'forum_post', data: { post_id: id } }),
                 labels: { class: 'My class' },
                 hints: { class: 'Only your class and your teachers can see these posts.' },
-                go: key => switchTab(key === 'school' ? 'newsfeed' : 'student-forum'),
+                go: key => {
+                    if (key === 'class') return switchTab('student-forum');
+                    if (key === 'club') window._feedOpenView = 'club';
+                    switchTab('newsfeed');
+                },
                 counts: async () => {
                     const r = await portalFetch('get_student_forum_posts', { student_id: loggedInStudent.student_id, class: loggedInStudent.class, section: loggedInStudent.section || '' });
                     if (!r || r.result !== 'success') return {};
@@ -9199,6 +9202,6 @@
         // Gyany, the help chat: shown only while a student is signed in (the pass is read each time a question is sent)
         GYANY.start({ endpoint: '/api/help-chat', portal: 'students', screen: { page: '[data-page-name]', menu: '#bottom-nav-container .nav-item-btn', menuHidden: true, tabs: '.hub-tab-btn', area: '.content-area' }, auth: function () { return window._quizToken ? { token: window._quizToken } : null; } });
     </script>
-<script src="/js/feed.js?v=11"></script>
+<script src="/js/feed.js?v=12"></script>
 </body>
 </html>

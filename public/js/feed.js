@@ -20,6 +20,7 @@
     link: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.500-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
     cap: '<path d="M22 10 12 5 2 10l10 5 10-5z"/><path d="M6 12.5V17c3 2.5 9 2.5 12 0v-4.500"/>',
     users: '<circle cx="9" cy="8" r="3.500"/><path d="M2.500 20a6.500 6.500 0 0 1 13 0M16 5a3.500 3.500 0 0 1 0 6.500M18 14a6 6 0 0 1 3.500 6"/>',
+    flag: '<path d="M5 21V4"/><path d="M5 4h12l-2.500 4L17 12H5"/>',
     pulse: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
     eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
     thumb: '<path d="M7 10v11H4V10zM7 11l4-8a2 2 0 0 1 2 2v4h6a2 2 0 0 1 2 2.3l-1.3 8a2 2 0 0 1-2 1.7H7"/>',
@@ -48,7 +49,6 @@
   const CSS = `
 .cf{--bg:#f0f2f5;--card:#fff;--ink:#1c1e21;--dim:#65676b;--line:#e4e6eb;--soft:#f0f2f5;--acc:#1b5fc1;--acc-ink:#fff;--bad:#c62828;
   color:var(--ink);font-size:15px;line-height:1.45;text-align:left;background:var(--bg);min-height:70vh;border-radius:16px}
-html.ccpc-dark .cf{--bg:#18191a;--card:#242526;--ink:#e4e6eb;--dim:#b0b3b8;--line:#3a3b3c;--soft:#3a3b3c;--acc:#4599ff}
 .cf *{box-sizing:border-box}
 .cf button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0;margin:0}
 .cf button:focus-visible,.cf a:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
@@ -127,8 +127,6 @@ html.ccpc-dark .cf{--bg:#18191a;--card:#242526;--ink:#e4e6eb;--dim:#b0b3b8;--lin
 .cf-sp button{position:relative;flex:1 1 auto;min-height:44px;display:flex;align-items:center;justify-content:center;gap:7px;padding:0 12px;border:0;border-radius:10px;background:none;color:var(--dim,#65676b);font:inherit;font-size:14px;font-weight:600;white-space:nowrap;cursor:pointer;transition:background .15s,color .15s}
 .cf-sp button:hover{background:rgba(120,130,150,.1)}
 .cf-sp button.on{background:#e8f0fe;color:#1d4ed8}
-html.ccpc-dark .cf-sp{background:#1f2533}
-html.ccpc-dark .cf-sp button.on{background:rgba(59,130,246,.22);color:#93c5fd}
 .cf-sp i{min-width:19px;height:19px;padding:0 5px;border-radius:99px;background:#e41e3f;color:#fff;font-style:normal;font-size:11px;font-weight:700;line-height:19px;text-align:center}
 .cf-sp i[hidden]{display:none}
 .cf-spaces small{display:block;text-align:center;font-size:12px;color:var(--dim,#65676b)}
@@ -233,12 +231,9 @@ html.ccpc-dark .cf-sp button.on{background:rgba(59,130,246,.22);color:#93c5fd}
 
 /* finish: flat surfaces, hairline rules, one accent. No gradients or glows. */
 .cf{--bg:#f4f5f7;--card:#fff;--ink:#17191c;--dim:#5f6670;--line:#e3e6ea;--soft:#f1f2f4;--acc:#1f3f8f;border-radius:14px;-webkit-font-smoothing:antialiased}
-html.ccpc-dark .cf{--bg:#121417;--card:#1b1e23;--ink:#e6e8eb;--dim:#9ba2ac;--line:#2d3239;--soft:#262a31;--acc:#7da2f0}
 .cf-card{border-radius:10px;border:1px solid var(--line);box-shadow:none}
 .cf .cf-av{background:#e7e9ee}
 .cf .cf-av i{color:#414a59;font-weight:600}
-html.ccpc-dark .cf .cf-av{background:#2d3239}
-html.ccpc-dark .cf .cf-av i{color:#c3c9d3}
 .cf-pc{gap:28px;padding:20px;grid-template-columns:216px minmax(0,600px) 260px}
 .cf-pc.two{grid-template-columns:208px minmax(0,640px)}
 .cf-pc .cf-left{gap:1px}
@@ -293,11 +288,9 @@ html.ccpc-dark .cf .cf-av i{color:#c3c9d3}
 .cf-ptabs button.on{background:none !important;color:var(--ink) !important;font-weight:600 !important;box-shadow:inset 0 -2px 0 var(--acc)}
 .cf.cf-spaces{max-width:640px;gap:8px}
 .cf-sp{gap:0;padding:0;border-radius:0;background:none;box-shadow:none;border-bottom:1px solid var(--line,#e3e6ea)}
-html.ccpc-dark .cf-sp{background:none;border-bottom-color:#2d3239}
 .cf-sp button{border-radius:0;min-height:42px;font-weight:500;color:var(--dim,#5f6670);box-shadow:inset 0 -2px 0 transparent}
 .cf-sp button:hover{background:none;color:var(--ink,#17191c)}
 .cf-sp button.on{background:none;color:var(--ink,#17191c);font-weight:600;box-shadow:inset 0 -2px 0 var(--acc,#1f3f8f)}
-html.ccpc-dark .cf-sp button.on{background:none;color:#e6e8eb}
 .cf-spaces small{text-align:left}
 .cf.cf-switch{border-radius:10px;padding:3px}
 .cf-switch button{border-radius:7px !important;font-weight:500 !important}
@@ -492,8 +485,19 @@ html.ccpc-dark .cf-sp button.on{background:none;color:#e6e8eb}
       <div class="cf-body">${linkify(p.body)}</div>
     </article>`;
   }
+  function classHtml(p) {
+    const n = p.klass.replies;
+    return `<article class="cf-card cf-club" data-id="${esc(p.id)}">
+      <div class="cf-clubtag"><span><b>${esc(p.klass.name)}</b></span><em>Class post</em></div>
+      ${headHtml(p.author, p.at)}
+      ${p.body ? `<div class="cf-body">${linkify(p.body)}</div>` : '<div style="height:10px"></div>'}
+      ${mediaHtml(p)}
+      ${opts.spaces && opts.spaces.openPost ? `<div class="cf-acts"><button type="button" class="cf-act" data-classpost="${esc(p.klass.id)}">${icon('comment')}${n ? `${n} repl${n === 1 ? 'y' : 'ies'}` : 'Reply'}</button></div>` : ''}
+    </article>`;
+  }
   function postHtml(p) {
     if (p.club) return noticeHtml(p);
+    if (p.klass) return classHtml(p);
     posts.set(p.id, p);
     const extra = (p.edited ? '<span>· Edited</span>' : '') + (p.is_pinned ? `<span>·</span>${icon('pin', 13)}` : '') + (p.is_public ? `<span>·</span>${icon('globe', 13)}` : '');
     const approved = p.status === 'approved';
@@ -686,11 +690,12 @@ html.ccpc-dark .cf-sp button.on{background:none;color:#e6e8eb}
   }
   function tabs() {
     const t = [['feed', 'home', 'Newsfeed'], ['profile', 'user', 'My profile'], ['saved', 'bookmark', 'Saved']];
+    if (opts && opts.spaces && opts.spaces.activity) t.push(['activity', 'pulse', 'Activity']);
     if (boot.approver) t.push(['pending', 'check', 'Approvals', boot.pending, 'pending']);
     if (boot.admin) t.push(['controls', 'gear', 'Controls', boot.reports, 'reports']);
     return t;
   }
-  const isOn = k => (k === 'profile' ? (view === 'profile' || view === 'user') && (!viewArg || viewArg === boot.me.id) : view === k);
+  const isOn = k => (k === 'profile' ? (view === 'profile' || view === 'user') && (!viewArg || viewArg === boot.me.id) : view === k || (k === 'feed' && view === 'club'));
   function frame() {
     if (opts.embed) {
       root.innerHTML = '<div class="cf-emb"><div class="cf-main"></div></div>';
@@ -895,6 +900,7 @@ html.ccpc-dark .cf-sp button.on{background:none;color:#e6e8eb}
   function go_(next, arg) {
     // Inside the portal's own profile page only this person's profile is drawn here.
     if (opts.embed && !(next === 'profile' || (next === 'user' && (!arg || String(arg) === String(boot.me.id))))) { opts.embed.open(next, arg || null); return; }
+    if (next === 'activity' && opts.spaces) { opts.spaces.go('activity'); return; }
     view = next; viewArg = arg || null;
     const mySeq = ++seq;
     posts.clear();
@@ -903,6 +909,11 @@ html.ccpc-dark .cf-sp button.on{background:none;color:#e6e8eb}
     if (view === 'controls') { controlsScreen(main, mySeq); return; }
     if (view === 'saved') { fillList(main, { scope: 'saved' }, 'Posts you save will appear here.', mySeq); return; }
     if (view === 'pending') { fillList(main, { scope: 'pending' }, 'Nothing is waiting for approval.', mySeq); return; }
+    if (view === 'club') {
+      spaceBar(main, 'club');
+      fillList(main, { scope: 'club' }, 'No club notices yet. When your club posts a notice, it will appear here.', mySeq);
+      return;
+    }
     if (view === 'one') {
       main.innerHTML = '<div class="cf-empty">Loading…</div>';
       call('one', { id: viewArg }).then(r => {
@@ -914,11 +925,7 @@ html.ccpc-dark .cf-sp button.on{background:none;color:#e6e8eb}
       return;
     }
     if (boot.admin && !boot.enabled) main.insertAdjacentHTML('beforeend', '<div class="cf-card cf-status" style="margin:0">The newsfeed is closed. Only Admins can see it now. Open it for everyone in Controls.</div>');
-    if (opts.spaces && opts.spaces.keys.length > 1) {
-      const bar = document.createElement('div');
-      main.appendChild(bar);
-      spaces(bar, opts.spaces, 'school');
-    }
+    spaceBar(main, 'school');
     main.insertAdjacentHTML('beforeend', composeBar() + '<input type="search" class="cf-find" placeholder="Search the newsfeed…" aria-label="Search the newsfeed"><div class="cf-results" style="display:contents"></div>');
     const results = main.querySelector('.cf-results');
     markSeen();
@@ -934,6 +941,15 @@ html.ccpc-dark .cf-sp button.on{background:none;color:#e6e8eb}
         fillList(results, text ? { scope: 'all', search: text } : { scope: 'all' }, text ? 'No posts found.' : 'No posts yet. Be the first to share something.', s2);
       }, 350);
     });
+  }
+
+  // The tabs above the feed. CCPC and Club are drawn here; the portal opens the others.
+  function spaceBar(main, active) {
+    const cfg = opts.spaces;
+    if (!cfg || cfg.keys.length < 2) return;
+    const bar = document.createElement('div');
+    main.appendChild(bar);
+    spaces(bar, { ...cfg, go: k => (k === 'school' || k === 'club' ? go_(k === 'school' ? 'feed' : 'club') : cfg.go(k)) }, active);
   }
 
   function onClick(e) {
@@ -953,6 +969,8 @@ html.ccpc-dark .cf-sp button.on{background:none;color:#e6e8eb}
     if (person) { if (!openOwn(person.dataset.person)) go_('user', person.dataset.person); return; }
     const rb = e.target.closest('[data-react]');
     if (rb) { rb.closest('.cf-likewrap').classList.remove('open'); react(rb.closest('.cf-post').dataset.id, rb.dataset.react); return; }
+    const classPost = e.target.closest('[data-classpost]');
+    if (classPost) { opts.spaces.openPost(classPost.dataset.classpost); return; }
     const b = e.target.closest('[data-do]');
     if (!b) return;
     const card = b.closest('.cf-post'), id = card && card.dataset.id, act = b.dataset.do;
@@ -1004,8 +1022,9 @@ html.ccpc-dark .cf-sp button.on{background:none;color:#e6e8eb}
   // The newsfeed and the Forum share one screen. This bar picks the space: the whole school,
   // a class, the staff room or the activity log. The portal supplies where each one leads.
   const SPACES = {
-    school: ['home', 'CCPC', 'Everyone in CCPC can see these posts.'],
+    school: ['home', 'CCPC', 'Everything in one place: CCPC posts, your class and your clubs.'],
     class: ['cap', 'Class', 'Posts for a class, its students and their teachers.'],
+    club: ['flag', 'Club', 'Notices from clubs, seen only by that club.'],
     staff: ['users', 'Staff room', 'Only teachers and staff can see these posts.'],
     activity: ['pulse', 'Activity', 'What colleagues have done in the portal lately.'],
   };
@@ -1034,7 +1053,7 @@ html.ccpc-dark .cf-sp button.on{background:none;color:#e6e8eb}
 
   // The newsfeed's side menu, drawn beside a screen that is not the feed itself (Staff room, Class,
   // Activity), so the menu stays put. `main` is that screen's content; go(key) opens a newsfeed tab.
-  function side(main, callFn, go) {
+  function side(main, callFn, go, extra = {}) {
     addStyle();
     const wrapped = () => !main.isConnected || main.parentElement.classList.contains('cf-shell');
     if (!main || wrapped()) return;
@@ -1043,12 +1062,14 @@ html.ccpc-dark .cf-sp button.on{background:none;color:#e6e8eb}
       if (!boot || !boot.me) boot = r;
       const small = window.innerWidth < 768;
       const badge = t => (t[3] ? `<span class="cf-badge">${t[3]}</span>` : '');
-      const on = t => (t[0] === 'feed' ? ' on' : '');
+      const on = t => (t[0] === (extra.active || 'feed') ? ' on' : '');
+      const items = tabs().filter(t => t[0] !== 'activity');
+      if (extra.activity) items.splice(3, 0, ['activity', 'pulse', 'Activity']);
       const nav = document.createElement('div');
       nav.className = 'cf cf-shellnav';
       nav.innerHTML = small
-        ? `<nav class="cf-tabs">${tabs().map(t => `<button type="button" class="cf-tab${on(t)}" data-s="${t[0]}">${icon(t[1], 22)}<span>${t[0] === 'profile' ? 'Profile' : t[2]}</span>${badge(t)}</button>`).join('')}</nav>`
-        : `<aside class="cf-left">${tabs().map(t => `<button type="button" class="cf-nav${on(t)}" data-s="${t[0]}">${t[0] === 'profile' ? avatar(boot.me, 32) : icon(t[1], 24)}<span>${t[0] === 'profile' ? esc(boot.me.name) : t[2]}</span>${badge(t)}</button>`).join('')}</aside>`;
+        ? `<nav class="cf-tabs">${items.map(t => `<button type="button" class="cf-tab${on(t)}" data-s="${t[0]}">${icon(t[1], 22)}<span>${t[0] === 'profile' ? 'Profile' : t[2]}</span>${badge(t)}</button>`).join('')}</nav>`
+        : `<aside class="cf-left">${items.map(t => `<button type="button" class="cf-nav${on(t)}" data-s="${t[0]}">${t[0] === 'profile' ? avatar(boot.me, 32) : icon(t[1], 24)}<span>${t[0] === 'profile' ? esc(boot.me.name) : t[2]}</span>${badge(t)}</button>`).join('')}</aside>`;
       nav.addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (b) go(b.dataset.s); });
       const shell = document.createElement('div');
       shell.className = 'cf-shell';

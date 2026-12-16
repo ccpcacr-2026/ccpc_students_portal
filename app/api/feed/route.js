@@ -15,6 +15,24 @@ async function classTeachers(student) {
     .map(r => r.user_id);
 }
 
+// The same rule as the My class tab (get_student_forum_posts in api/portal).
+async function visibleClassPosts(id, rows) {
+  const res = await fetch(`${process.env.SUPABASE_URL}/rest/v1/students_data?student_id=eq.${encodeURIComponent(id)}&select=class,section`, {
+    cache: 'no-store',
+    headers: { apikey: process.env.SUPABASE_SERVICE_KEY, Authorization: `Bearer ${process.env.SUPABASE_SERVICE_KEY}`, 'Accept-Profile': 'student' },
+  });
+  if (!res.ok) return [];
+  const mine = (await res.json())[0];
+  if (!mine?.class) return [];
+  return rows.filter(p => {
+    const a = p.audience || {};
+    if (a.class !== mine.class) return false;
+    if (a.mode === 'students') return (a.student_ids || []).map(String).includes(String(id));
+    if (a.mode === 'class_section') return !mine.section || !a.section || a.section === mine.section;
+    return true;
+  });
+}
+
 export async function POST(req) {
   const who = sessionFrom(req);
   if (!who || who.role !== 'student') {
@@ -22,6 +40,6 @@ export async function POST(req) {
   }
   let body = null;
   try { body = await req.json(); } catch { return NextResponse.json({ result: 'error', message: 'Bad request' }, { status: 400 }); }
-  const me = { id: 'student:' + who.id, kind: 'student', isAdmin: false, roles: [], approversFor: classTeachers };
+  const me = { id: 'student:' + who.id, kind: 'student', isAdmin: false, roles: [], approversFor: classTeachers, visibleClassPosts: rows => visibleClassPosts(who.id, rows) };
   return NextResponse.json(await handleFeed(me, body?.action, body?.payload));
 }
