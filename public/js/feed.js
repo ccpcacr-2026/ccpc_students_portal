@@ -1014,6 +1014,41 @@ html.ccpc-dark .cf-sp button.on{background:none;color:#e6e8eb}
     if (cfg.counts) Promise.resolve(cfg.counts()).then(setSpaceCounts, () => {});
   }
 
+  // The newsfeed's side menu, drawn beside a screen that is not the feed itself (Staff room, Class,
+  // Activity), so the menu stays put. `main` is that screen's content; go(key) opens a newsfeed tab.
+  function side(main, callFn, go) {
+    addStyle();
+    const wrapped = () => !main.isConnected || main.parentElement.classList.contains('cf-shell');
+    if (!main || wrapped()) return;
+    Promise.resolve(boot && boot.me ? boot : callFn('boot')).then(r => {
+      if (!r || !r.me || wrapped()) return;
+      if (!boot || !boot.me) boot = r;
+      const small = window.innerWidth < 768;
+      const badge = t => (t[3] ? `<span class="cf-badge">${t[3]}</span>` : '');
+      const on = t => (t[0] === 'feed' ? ' on' : '');
+      const nav = document.createElement('div');
+      nav.className = 'cf cf-shellnav';
+      nav.innerHTML = small
+        ? `<nav class="cf-tabs">${tabs().map(t => `<button type="button" class="cf-tab${on(t)}" data-s="${t[0]}">${icon(t[1], 22)}<span>${t[0] === 'profile' ? 'Profile' : t[2]}</span>${badge(t)}</button>`).join('')}</nav>`
+        : `<aside class="cf-left">${tabs().map(t => `<button type="button" class="cf-nav${on(t)}" data-s="${t[0]}">${t[0] === 'profile' ? avatar(boot.me, 32) : icon(t[1], 24)}<span>${t[0] === 'profile' ? esc(boot.me.name) : t[2]}</span>${badge(t)}</button>`).join('')}</aside>`;
+      nav.addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (b) go(b.dataset.s); });
+      const shell = document.createElement('div');
+      shell.className = 'cf-shell';
+      main.before(shell);
+      shell.append(nav, main);
+    }).catch(() => {});
+  }
+  const shellCss = document.createElement('style');
+  shellCss.textContent = `
+    .cf.cf-shellnav{min-height:0 !important;height:auto !important;background:transparent !important;padding-bottom:10px}
+    .cf-shellnav .cf-left{display:flex;flex-direction:column;gap:1px}
+    @media (min-width:768px){
+      .cf-shell{display:grid;grid-template-columns:220px minmax(0,1fr);gap:16px;align-items:start}
+      .cf.cf-shellnav{position:sticky;top:12px;padding-top:16px}
+      .cf-shell > :nth-child(2){min-width:0}
+    }`;
+  document.head.appendChild(shellCss);
+
   function switcher(el, go) {
     addStyle();
     el.className = 'cf cf-switch';
@@ -1076,5 +1111,5 @@ html.ccpc-dark .cf-sp button.on{background:none;color:#e6e8eb}
     return mount(el, { call: cfg.call, embed: cfg, view: 'profile' });
   }
 
-  window.CCPCFeed = { mount, embed, cover, switcher, watch, unwatch, spaces, setSpaceCounts };
+  window.CCPCFeed = { mount, embed, cover, switcher, side, watch, unwatch, spaces, setSpaceCounts };
 })();

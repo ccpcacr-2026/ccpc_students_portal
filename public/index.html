@@ -1617,7 +1617,7 @@
             let bar = document.getElementById('feed-spaces-bar');
             if (!window._feedOn || !pane || !window.CCPCFeed) { if (bar) bar.remove(); return; }
             const active = pane.classList.contains('active');
-            if (!bar || bar.parentNode !== pane) {
+            if (!bar || !pane.contains(bar)) {
                 if (bar) bar.remove();
                 bar = document.createElement('div');
                 bar.id = 'feed-spaces-bar';
@@ -1627,6 +1627,15 @@
                 try { localStorage.setItem(_classSeenKey(), new Date().toISOString()); } catch (e) {}
                 CCPCFeed.setSpaceCounts({ class: 0 });
                 CCPCFeed.spaces(bar, { ..._feedSpaces(), counts: null }, 'class');
+                // the newsfeed's side menu stays beside the class space
+                let main = document.getElementById('feed-class-main');
+                if (!main || !pane.contains(main)) {
+                    main = document.createElement('div');
+                    main.id = 'feed-class-main';
+                    main.append(...pane.childNodes);
+                    pane.appendChild(main);
+                }
+                if (CCPCFeed.side) CCPCFeed.side(main, _feedCall, v => { if (v === 'profile') return switchTab('profile'); window._feedOpenView = v; switchTab('newsfeed'); });
             }
         }
         // Newsfeed and profile are one entry at the top of the menu, with Personal Hub
@@ -9187,6 +9196,6 @@
         // Gyany, the help chat: shown only while a student is signed in (the pass is read each time a question is sent)
         GYANY.start({ endpoint: '/api/help-chat', portal: 'students', screen: { page: '[data-page-name]', menu: '#bottom-nav-container .nav-item-btn', menuHidden: true, tabs: '.hub-tab-btn', area: '.content-area' }, auth: function () { return window._quizToken ? { token: window._quizToken } : null; } });
     </script>
-<script src="/js/feed.js?v=8"></script>
+<script src="/js/feed.js?v=9"></script>
 </body>
 </html>
