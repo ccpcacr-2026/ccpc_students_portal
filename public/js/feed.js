@@ -119,7 +119,7 @@ html.ccpc-dark .cf{--bg:#18191a;--card:#242526;--ink:#e4e6eb;--dim:#b0b3b8;--lin
 .cf-vrow .t{flex:1;min-width:0}
 .cf-vrow .t b{display:block;font-size:14.5px;overflow-wrap:anywhere}
 .cf-vrow .t small,.cf-vrow time{color:var(--dim);font-size:12.5px}
-.cf-spaces{display:flex;flex-direction:column;gap:6px;width:100%;max-width:620px;margin:0 auto 12px;background:none !important}
+.cf.cf-spaces{display:flex;flex-direction:column;flex:none;min-height:0;height:auto;padding:0;gap:6px;width:100%;max-width:620px;margin:0 auto 12px;background:none !important}
 .cf-sp{display:flex;gap:4px;padding:5px;border-radius:14px;background:var(--card,#fff);box-shadow:0 1px 2px rgba(15,23,42,.08);overflow-x:auto;scrollbar-width:none}
 .cf-sp::-webkit-scrollbar{display:none}
 .cf-sp button{position:relative;flex:1 1 auto;min-height:44px;display:flex;align-items:center;justify-content:center;gap:7px;padding:0 12px;border:0;border-radius:10px;background:none;color:var(--dim,#65676b);font:inherit;font-size:14px;font-weight:600;white-space:nowrap;cursor:pointer;transition:background .15s,color .15s}
@@ -217,6 +217,81 @@ html.ccpc-dark .cf-sp button.on{background:rgba(59,130,246,.22);color:#93c5fd}
 .cf-count{position:absolute;top:3px;right:4px;z-index:2;min-width:20px;height:20px;padding:0 5px;border-radius:99px;background:#e41e3f;color:#fff;font:700 11px/20px system-ui,sans-serif;letter-spacing:0;text-align:center;pointer-events:none;box-shadow:0 0 0 2px #fff}
 .cf-tab .cf-count{top:2px;right:auto;left:calc(50% + 5px);min-width:19px;height:19px;line-height:19px;font-size:10px}
 @media (prefers-reduced-motion:reduce){.cf *{transition:none !important}}
+
+/* finish: flat surfaces, hairline rules, one accent. No gradients or glows. */
+.cf{--bg:#f4f5f7;--card:#fff;--ink:#17191c;--dim:#5f6670;--line:#e3e6ea;--soft:#f1f2f4;--acc:#1f3f8f;border-radius:14px;-webkit-font-smoothing:antialiased}
+html.ccpc-dark .cf{--bg:#121417;--card:#1b1e23;--ink:#e6e8eb;--dim:#9ba2ac;--line:#2d3239;--soft:#262a31;--acc:#7da2f0}
+.cf-card{border-radius:10px;border:1px solid var(--line);box-shadow:none}
+.cf .cf-av{background:#e7e9ee}
+.cf .cf-av i{color:#414a59;font-weight:600}
+html.ccpc-dark .cf .cf-av{background:#2d3239}
+html.ccpc-dark .cf .cf-av i{color:#c3c9d3}
+.cf-pc{gap:28px;padding:20px;grid-template-columns:216px minmax(0,600px) 260px}
+.cf-pc.two{grid-template-columns:208px minmax(0,640px)}
+.cf-pc .cf-left{gap:1px}
+.cf-nav{min-height:42px;padding:6px 10px !important;border-radius:7px !important;font-weight:500 !important;color:var(--ink) !important}
+.cf-nav:hover{background:rgba(120,130,145,.1) !important}
+.cf-nav.on{background:var(--card) !important;color:var(--acc) !important;font-weight:600 !important;box-shadow:inset 0 0 0 1px var(--line)}
+.cf-main{gap:12px}
+.cf-compose{padding:12px 14px;gap:12px}
+.cf-compose .t{min-height:42px;border-radius:8px !important;background:var(--soft) !important;padding:0 14px !important}
+.cf-compose .t:hover{background:var(--line) !important}
+.cf-compose .p{width:42px;height:42px;border-radius:8px !important;color:var(--dim) !important}
+.cf-compose .p:hover{background:var(--soft) !important}
+.cf input[type=search].cf-find{background:var(--card) !important;border:1px solid var(--line);border-radius:8px !important;min-height:42px;padding:0 14px;font-size:15px}
+.cf input[type=search].cf-find:focus{border-color:var(--acc)}
+.cf-post{padding-top:16px}
+.cf-head{gap:11px;padding:0 16px}
+.cf-who b{font-size:15px;line-height:1.3}
+.cf-who small{margin-top:1px;font-size:12.5px}
+.cf-body{padding:10px 16px 14px;font-size:15.5px;line-height:1.58}
+.cf-body.big{font-size:17px;line-height:1.5}
+.cf-grid{gap:2px;background:var(--card)}
+.cf-shared{margin:0 16px 12px;border-radius:8px}
+.cf-shared .cf-head{padding:0 12px}
+.cf-counts{padding:6px 16px 10px;font-size:13px}
+.cf-eye{border-radius:6px;font-weight:500}
+.cf-acts{gap:0;margin:0;padding:3px 8px;border-top:1px solid var(--line)}
+.cf-act{min-height:40px;border-radius:7px !important;font-size:14px !important;font-weight:500 !important}
+.cf-act:hover{background:var(--soft) !important}
+.cf-act.on{color:var(--acc) !important;font-weight:600 !important}
+.cf-picker{padding:5px;border:1px solid var(--line);box-shadow:0 4px 14px rgba(0,0,0,.1)}
+.cf-comments{padding:12px 16px 14px;gap:12px}
+.cf-c .b{border-radius:10px;padding:8px 12px}
+.cf-cin textarea{border-radius:10px !important}
+.cf-status{margin:0 16px 12px;border-radius:8px}
+.cf-review{padding:0 16px 14px}
+.cf-btn{border-radius:8px !important}
+.cf-over .cf{border-radius:12px}
+.cf-over.ph .cf{border-radius:14px 14px 0 0}
+.cf-mh button{border-radius:8px !important}
+.cf-vchips button{border-radius:8px}
+.cf-vchips button.on{background:var(--acc);border-color:var(--acc)}
+.cf-cover{border-radius:10px 10px 0 0;background-image:none;background-color:#1c2c5b}
+.cf-ptabs{gap:0;padding:0 8px}
+.cf-ptabs button{border-radius:0 !important;font-weight:500 !important;box-shadow:inset 0 -2px 0 transparent}
+.cf-ptabs button.on{background:none !important;color:var(--ink) !important;font-weight:600 !important;box-shadow:inset 0 -2px 0 var(--acc)}
+.cf.cf-spaces{max-width:640px;gap:8px}
+.cf-sp{gap:0;padding:0;border-radius:0;background:none;box-shadow:none;border-bottom:1px solid var(--line,#e3e6ea)}
+html.ccpc-dark .cf-sp{background:none;border-bottom-color:#2d3239}
+.cf-sp button{border-radius:0;min-height:42px;font-weight:500;color:var(--dim,#5f6670);box-shadow:inset 0 -2px 0 transparent}
+.cf-sp button:hover{background:none;color:var(--ink,#17191c)}
+.cf-sp button.on{background:none;color:var(--ink,#17191c);font-weight:600;box-shadow:inset 0 -2px 0 var(--acc,#1f3f8f)}
+html.ccpc-dark .cf-sp button.on{background:none;color:#e6e8eb}
+.cf-spaces small{text-align:left}
+.cf.cf-switch{border-radius:10px;padding:3px}
+.cf-switch button{border-radius:7px !important;font-weight:500 !important}
+.cf-ph .cf-main{gap:10px;padding:10px 0 96px}
+.cf-ph .cf-card{border-radius:10px;margin:0 8px}
+.cf-ph .cf-cover{border-radius:10px 10px 0 0;margin:0 8px}
+.cf-ph input[type=search].cf-find{width:calc(100% - 16px) !important;margin:0 8px}
+.cf-ph .cf-spaces{padding:0 8px !important}
+.cf-ph .cf-spaces .cf-sp button{padding:0 8px;font-size:13.5px;gap:6px}
+.cf-ph .cf-spaces .cf-sp button svg{display:none}
+.cf-ph .cf-head{padding:0 13px}
+.cf-ph .cf-body{padding:9px 13px 12px}
+.cf-ph .cf-acts{padding:3px 4px}
+.cf-ph .cf-tabs{border-radius:10px 10px 0 0}
 `;
 
   let root = null, opts = null, boot = null, view = 'feed', viewArg = null, phone = false, seq = 0;
@@ -577,7 +652,7 @@ html.ccpc-dark .cf-sp button.on{background:rgba(59,130,246,.22);color:#93c5fd}
       const wide = root.clientWidth >= 1130;
       root.innerHTML = `<div class="cf-pc${wide ? '' : ' two'}"><aside class="cf-left">${tabs().map(t => `<button type="button" class="cf-nav${isOn(t[0]) ? ' on' : ''}" data-go="${t[0]}">${t[0] === 'profile' ? avatar(boot.me, 32) : icon(t[1], 24)}<span>${t[0] === 'profile' ? esc(boot.me.name) : t[2]}</span>${badge(t)}</button>`).join('')}</aside>
         <div class="cf-main"></div>
-        <aside class="cf-right"><div class="cf-card cf-sec"><h3>A good place for all of us</h3><div style="color:var(--dim);font-size:13.5px">Share what makes you proud. Be kind, as you would be in our classroom. If something doesn’t feel right, use Report.</div></div></aside></div>`;
+        <aside class="cf-right"><div class="cf-card cf-sec"><h3>Posting here</h3><div style="color:var(--dim);font-size:13.5px">Students’ posts appear after a teacher approves them. If a post shouldn’t be here, choose Report from its ••• menu.</div></div></aside></div>`;
     }
     return root.querySelector('.cf-main');
   }
