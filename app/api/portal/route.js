@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { signQuizToken } from '../../../lib/quiz-token.mjs';
 import { signViewAs, verifyViewAs } from '../../../lib/viewas-token.mjs';
+import { checkAccess, sessionFrom, signAdminToken } from '../../../lib/portal-guard.mjs';
 
 const SB_URL = process.env.SUPABASE_URL;
 const SB_KEY = process.env.SUPABASE_SERVICE_KEY;
@@ -807,7 +808,36 @@ async function _isStaffOnlyDiaryEntry(id) {
 export async function POST(req) {
   let body;
   try { body = await req.json(); } catch { return NextResponse.json({ error: 'Bad request' }, { status: 400 }); }
-  const { action, payload = {} } = body;
+  const action = body?.action;
+  const payload = body?.payload && typeof body.payload === 'object' && !Array.isArray(body.payload) ? body.payload : {};
+
+  // Every action is checked here first. See lib/portal-guard.mjs for who may do what.
+  const who = sessionFrom(req);
+  const refused = checkAccess(action, payload, who);
+  if (refused) return NextResponse.json({ result: 'error', code: refused.code, message: refused.message }, { status: refused.status });
+  // A student's class and section come from the school's records, not from the page.
+  const ownClass = async () => {
+    const rows = await sb(`students_data?student_id=eq.${encodeURIComponent(who.id)}&select=class,section`);
+    return (Array.isArray(rows) && rows[0]) || null;
+  };
+  if (who?.role === 'student' && (action === 'get_student_forum_posts' || action === 'get_student_diary_entries')) {
+    const mine = await ownClass();
+    if (!mine?.class) return NextResponse.json({ result: 'error', message: 'Could not verify your class.' });
+    payload.class = mine.class;
+    payload.section = mine.section || '';
+  }
+  if (who?.role === 'student' && (action === 'get_student_forum_replies' || action === 'create_student_forum_reply')) {
+    const [mine, posts] = await Promise.all([
+      ownClass(),
+      sb(`forum_posts?id=eq.${encodeURIComponent(payload.post_id || 0)}&section=eq.student&select=audience`, 'GET', null, { 'Accept-Profile': 'teacher_staff', 'Content-Profile': 'teacher_staff' }),
+    ]);
+    const a = Array.isArray(posts) && posts[0] ? posts[0].audience || {} : null;
+    const visible = !!a && !!mine && a.class === mine.class && (
+      a.mode === 'students' ? (a.student_ids || []).map(String).includes(who.id)
+      : a.mode === 'class_section' ? (!a.section || !mine.section || a.section === mine.section)
+      : true);
+    if (!visible) return NextResponse.json({ result: 'error', message: 'This post is not available.' }, { status: 403 });
+  }
 
   // ── Login-page notices (public, no auth) ────────────────────────────────────
   if (action === 'get_notices') {
@@ -870,7 +900,8 @@ export async function POST(req) {
   if (action === 'mark_notification_read') {
     const { id } = payload;
     if (!id) return NextResponse.json({ result: 'error', message: 'id required.' });
-    await sb(`notifications?id=eq.${encodeURIComponent(id)}`, 'PATCH', { is_read: true }, { 'Accept-Profile': 'teacher_staff', 'Content-Profile': 'teacher_staff' });
+    const owner = who.role === 'student' ? `&user_id=eq.${encodeURIComponent('student:' + who.id)}` : '';
+    await sb(`notifications?id=eq.${encodeURIComponent(id)}${owner}`, 'PATCH', { is_read: true }, { 'Accept-Profile': 'teacher_staff', 'Content-Profile': 'teacher_staff' });
     return NextResponse.json({ result: 'success' });
   }
 
@@ -1259,7 +1290,7 @@ export async function POST(req) {
   if (action === 'login') {
     const { student_id, phone_number } = payload;
     if (student_id === ADMIN_ID && phone_number === ADMIN_PASS) {
-      return NextResponse.json({ result: 'success', role: 'admin', data: { student_id: 'admin', name: 'System Administrator' } });
+      return NextResponse.json({ result: 'success', role: 'admin', admin_token: signAdminToken(), data: { student_id: 'admin', name: 'System Administrator' } });
     }
     if (!student_id || !phone_number) return NextResponse.json({ result: 'error', message: 'Credentials required.' });
 
@@ -2771,7 +2802,8 @@ export async function POST(req) {
     return NextResponse.json({
       busRegistry:   (map.bus_registry   || []).map(r => [r.name, r.imei]),
       placeRegistry: (map.place_registry || []).map(r => [r.name, r.coords, r.radius]),
-      credentials:   { username: creds.username || '', password: creds.password ? '********' : '', environment: creds.environment || 'production', apiKey: creds.api_key || '' },
+      // The tracker account and its API key are for the Admin's settings screen only.
+      ...(who.role === 'admin' ? { credentials: { username: creds.username || '', password: creds.password ? '********' : '', environment: creds.environment || 'production', apiKey: creds.api_key || '' } } : {}),
     });
   }
 

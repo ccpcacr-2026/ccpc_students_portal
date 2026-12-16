@@ -1517,10 +1517,26 @@
 
     <script>
         /* ── Portal API helper (replaces google.script.run) ──────────────── */
-        async function portalFetch(action, payload = {}) {
+        // Every call carries the pass issued at sign-in (student or portal Admin). If the
+        // server says the pass is missing or old, sign in again once with the saved login.
+        let _portalReauth = null;
+        function _portalSignInAgain() {
+            const s = loggedInStudent;
+            if (!s || !s.student_id || !s._loginPhone) return Promise.resolve(false);
+            if (!_portalReauth) {
+                _portalReauth = _portalCall('login', { student_id: s.student_id, phone_number: s._loginPhone })
+                    .then(j => !!(j && j.result === 'success'), () => false)
+                    .finally(() => { _portalReauth = null; });
+            }
+            return _portalReauth;
+        }
+        async function _portalCall(action, payload) {
+            const headers = { 'Content-Type': 'application/json' };
+            if (window._quizToken) headers['X-CCPC-Student'] = window._quizToken;
+            if (window._adminToken) headers['X-CCPC-Admin'] = window._adminToken;
             const r = await fetch('/api/portal', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers,
                 body: JSON.stringify({ action, payload })
             });
             if (!r.ok) {
@@ -1528,13 +1544,23 @@
                 // auth/validation error) instead of masking it behind a generic
                 // "Network error" — callers that show err.message in a toast
                 // get the real reason; ones that don't are unaffected.
-                let serverMsg = '';
-                try { const body = await r.json(); serverMsg = body?.message || body?.error || ''; } catch (_) {}
-                throw new Error(serverMsg || ('Network error ' + r.status));
+                let body = null;
+                try { body = await r.json(); } catch (_) {}
+                const err = new Error(body?.message || body?.error || ('Network error ' + r.status));
+                err.status = r.status; err.code = body?.code || '';
+                throw err;
             }
             const json = await r.json();
-            if (json && json.quiz_token) window._quizToken = json.quiz_token;
+            if (json && json.admin_token) { window._adminToken = json.admin_token; window._quizToken = null; }
+            if (json && json.quiz_token) { window._quizToken = json.quiz_token; window._adminToken = null; }
             return json;
+        }
+        async function portalFetch(action, payload = {}) {
+            try { return await _portalCall(action, payload); }
+            catch (e) {
+                if (e.code === 'signin' && await _portalSignInAgain()) return _portalCall(action, payload);
+                throw e;
+            }
         }
 
         // The quiz API asks for this when its pass has expired.
@@ -2496,6 +2522,7 @@
 
         function logout() {
             window._quizToken = null;
+            window._adminToken = null;
             if (window.CCPCQuiz) CCPCQuiz.reset();
             if (window.CCPCStudy) CCPCStudy.reset();
             if (window.CCPCArena) CCPCArena.reset();
@@ -2595,6 +2622,8 @@
             // *active* session so the login form is free to authenticate a
             // different child; every previously saved account stays in the switcher.
             localStorage.removeItem('student_session');
+            window._quizToken = null;
+            window._adminToken = null;
             loggedInStudent = null;
             resetUI();
         }
