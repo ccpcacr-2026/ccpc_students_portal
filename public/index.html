@@ -511,6 +511,11 @@
         .nav-fill-badge.empty { background: #f3f4f6; color: var(--text-3); }
         .sidebar-nav .nav-item-btn .nav-fill-badge { margin-left: auto; font-size: 0.6rem; margin-top: 0; }
 
+        /* My details: Edit / Save float at the bottom right, so they are reachable from anywhere on the page */
+        #profile-edit-bar:not(:empty) { position: fixed; right: 16px; bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 1030; display: flex; gap: 8px; align-items: center; margin: 0; }
+        #profile-edit-bar .btn { min-height: 46px; display: inline-flex; align-items: center; gap: 6px; font-weight: 700; box-shadow: 0 8px 22px rgba(15,23,42,.22); }
+        #profile-edit-bar .btn-outline-primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+        #profile-edit-bar .btn-outline-secondary { background: #fff; }
         /* ── Unfilled Red Dot ────────────────────────── */
         .nav-item-btn { position: relative; }
         .nav-unfilled-dot {
@@ -1578,7 +1583,41 @@
             if (!root || !window.CCPCFeed) return;
             const post = window._feedOpenPost || null, view = window._feedOpenView || null;
             window._feedOpenPost = window._feedOpenView = null;
-            window.CCPCFeed.mount(root, { call: _feedCall, post, view, details: () => switchTab('profile') });
+            window.CCPCFeed.mount(root, { call: _feedCall, post, view, details: () => switchTab('profile'), spaces: _feedSpaces() });
+        }
+        // The class Forum is a space next to the newsfeed: School | My class.
+        function _classSeenKey() { return 'ccpc_class_seen_' + ((loggedInStudent && loggedInStudent.student_id) || ''); }
+        function _feedSpaces() {
+            return {
+                keys: ['school', 'class'],
+                labels: { class: 'My class' },
+                hints: { class: 'Only your class and your teachers can see these posts.' },
+                go: key => switchTab(key === 'school' ? 'newsfeed' : 'student-forum'),
+                counts: async () => {
+                    const r = await portalFetch('get_student_forum_posts', { student_id: loggedInStudent.student_id, class: loggedInStudent.class, section: loggedInStudent.section || '' });
+                    if (!r || r.result !== 'success') return {};
+                    let seen = ''; try { seen = localStorage.getItem(_classSeenKey()) || ''; } catch (e) {}
+                    const list = r.posts || r.data || [];
+                    return { class: list.filter(p => (!seen || p.created_at > seen) && String(p.author_id) !== 'student:' + loggedInStudent.student_id).length };
+                }
+            };
+        }
+        function _feedSpacesBar() {
+            const pane = document.getElementById('student-forum-content');
+            let bar = document.getElementById('feed-spaces-bar');
+            if (!window._feedOn || !pane || !window.CCPCFeed) { if (bar) bar.remove(); return; }
+            const active = pane.classList.contains('active');
+            if (!bar || bar.parentNode !== pane) {
+                if (bar) bar.remove();
+                bar = document.createElement('div');
+                bar.id = 'feed-spaces-bar';
+                pane.insertBefore(bar, pane.firstChild);
+            }
+            if (active) {
+                try { localStorage.setItem(_classSeenKey(), new Date().toISOString()); } catch (e) {}
+                CCPCFeed.setSpaceCounts({ class: 0 });
+                CCPCFeed.spaces(bar, { ..._feedSpaces(), counts: null }, 'class');
+            }
         }
         // Newsfeed and profile are one entry at the top of the menu, with Personal Hub
         // as its "My details" tab. While the newsfeed is closed, Personal Hub stays.
@@ -1586,8 +1625,9 @@
             const set = on => {
                 window._feedOn = on;
                 document.querySelectorAll('[data-tab-id="newsfeed"]').forEach(el => { el.style.display = on ? '' : 'none'; });
-                document.querySelectorAll('[data-tab-id="profile"]').forEach(el => { el.style.display = on ? 'none' : ''; });
+                document.querySelectorAll('[data-tab-id="profile"], [data-tab-id="student-forum"]').forEach(el => { el.style.display = on ? 'none' : ''; });
                 _feedDetailsBar();
+                _feedSpacesBar();
                 _refreshHomeGridIfVisible();
                 if (window.CCPCFeed) { if (on) CCPCFeed.watch(_feedCall, `[data-tab-id="newsfeed"], #mobile-home-section button[onclick="switchTab('newsfeed')"]`); else CCPCFeed.unwatch(); }
             };
@@ -3255,7 +3295,8 @@
             }
             
             _feedDetailsBar();
-            const navId = id === 'profile' && window._feedOn ? 'newsfeed' : id;
+            _feedSpacesBar();
+            const navId = (id === 'profile' || id === 'student-forum') && window._feedOn ? 'newsfeed' : id;
             document.querySelectorAll('.nav-item-btn').forEach(btn => {
                 if (btn.dataset.tabId === navId) btn.classList.add('active'); else btn.classList.remove('active');
             });
@@ -9087,11 +9128,11 @@
     <script src="/js/study.js?v=20"></script>
     <script src="/js/page-name.js?v=1"></script>
     <style>@media (max-width: 991px) { #gy-btn { bottom: calc(82px + env(safe-area-inset-bottom)) !important; } }</style>
-    <script src="/js/gyany.js?v=3"></script>
+    <script src="/js/gyany.js?v=4"></script>
     <script>
         // Gyany, the help chat: shown only while a student is signed in (the pass is read each time a question is sent)
         GYANY.start({ endpoint: '/api/help-chat', portal: 'students', screen: { page: '[data-page-name]', menu: '#bottom-nav-container .nav-item-btn', menuHidden: true, tabs: '.hub-tab-btn', area: '.content-area' }, auth: function () { return window._quizToken ? { token: window._quizToken } : null; } });
     </script>
-<script src="/js/feed.js?v=3"></script>
+<script src="/js/feed.js?v=5"></script>
 </body>
 </html>

@@ -11,11 +11,13 @@
   const session = Math.random().toString(36).slice(2) + Date.now().toString(36);
   let cfg = null, btn, win, body, input, sugBox, sendBtn, timer = null, sugTimer = null, sugSeq = 0;
   let who = '', loaded = false, busy = false, lastFaq = null, open = false;
+  let docked = null;   // set when another chat window (the AI Assistant) shows Gyany as one of its tabs
 
   const css = `
   #gy-btn{position:fixed;right:1rem;bottom:1rem;z-index:9990;width:56px;height:56px;border-radius:50%;border:0;cursor:pointer;color:#fff;display:none;align-items:center;justify-content:center;
     background:linear-gradient(135deg,#0f766e,#2563eb);box-shadow:0 10px 28px rgba(15,118,110,.45);transition:transform .15s}
   #gy-btn.show{display:flex} #gy-btn:hover{transform:scale(1.06)} #gy-btn:active{transform:scale(.96)}
+  body.gy-docked #gy-btn,body.gy-docked #gy-win{display:none !important}
   #gy-btn:focus-visible,#gy-win button:focus-visible,#gy-in:focus-visible{outline:3px solid #fbbf24;outline-offset:2px}
   body.aiw-on #gy-btn{bottom:5.25rem}
   #gy-win{position:fixed;right:1rem;bottom:5rem;z-index:9995;width:380px;max-width:calc(100vw - 2rem);height:min(620px,calc(100dvh - 7rem));display:none;flex-direction:column;overflow:hidden;
@@ -80,7 +82,7 @@
   // What the person's screen shows right now: the NAMES of menus, tabs and buttons, nothing else. Never table rows,
   // list items, numbers or what is typed in a field. The server keeps only short letters-only names and an Admin can
   // switch this off. cfg.screen = { page, menu, menuHidden, tabs, area } as CSS selectors for the portal.
-  const SKIP = '#gy-win,#gy-btn,#gy-intro';
+  const SKIP = '#gy-win,#gy-btn,#gy-intro,#aiw-win,#aiw-btn';
   const labelOf = el => (el.getAttribute('aria-label') || el.textContent || '').replace(/\s+/g, ' ').trim();
   const shown = el => { if (!el.isConnected) return false; const r = el.getBoundingClientRect(), cs = getComputedStyle(el); return cs.visibility !== 'hidden' && cs.display !== 'none' && r.width > 0 && r.height > 0; };
   const niceLabel = t => t.length >= 2 && t.length <= 30 && !/\d/.test(t);
@@ -263,6 +265,11 @@
 
   function setOpen(v) {
     if (v && introEl) closeIntro(true);
+    if (docked) {
+      if (v) { docked.open(); if (!loaded) loadHistory(); setTimeout(() => input.focus(), 50); scroll(); }
+      else docked.close();
+      return;
+    }
     open = v; win.classList.toggle('open', v); btn.setAttribute('aria-expanded', String(v));
     if (v) { if (!loaded) loadHistory(); setTimeout(() => input.focus(), 50); scroll(); }
   }
@@ -355,5 +362,17 @@
       if (document.body) go(); else document.addEventListener('DOMContentLoaded', go);
     },
     open() { if (cfg) setOpen(true); },
+    // Moves the chat into `host` and hides Gyany's own button and window. hooks = { open, close }.
+    dock(host, hooks) {
+      if (!cfg || !btn) return false;
+      if (introEl) closeIntro(false);
+      setOpen(false);
+      [body, sugBox, win.querySelector('#gy-form')].forEach(n => host.appendChild(n));
+      docked = hooks;
+      document.body.classList.add('gy-docked');
+      return true;
+    },
+    shown() { if (!loaded) loadHistory(); input.focus(); scroll(); },
+    clear() { clearChat(); },
   };
 })();

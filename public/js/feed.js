@@ -16,6 +16,10 @@
     video: '<rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3z"/>',
     comment: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.8A8 8 0 1 1 21 12z"/>',
     share: '<path d="M14 4l7 7-7 7v-4C8 14 5 16 3 20c0-7 4-11 11-12z"/>',
+    cap: '<path d="M22 10 12 5 2 10l10 5 10-5z"/><path d="M6 12.5V17c3 2.5 9 2.5 12 0v-4.500"/>',
+    users: '<circle cx="9" cy="8" r="3.500"/><path d="M2.500 20a6.500 6.500 0 0 1 13 0M16 5a3.500 3.500 0 0 1 0 6.500M18 14a6 6 0 0 1 3.500 6"/>',
+    pulse: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
+    eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
     thumb: '<path d="M7 10v11H4V10zM7 11l4-8a2 2 0 0 1 2 2v4h6a2 2 0 0 1 2 2.3l-1.3 8a2 2 0 0 1-2 1.7H7"/>',
     more: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
     pin: '<path d="M9 3h6l-1 7 4 3v2H6v-2l4-3zM12 15v6"/>',
@@ -105,6 +109,27 @@ html.ccpc-dark .cf{--bg:#18191a;--card:#242526;--ink:#e4e6eb;--dim:#b0b3b8;--lin
 .cf-status.no{background:#fde8e8;color:#8a1c1c}
 .cf-review{display:flex;gap:8px;padding:0 12px 12px}
 .cf-review .cf-btn{flex:1}
+.cf-eye{display:inline-flex;align-items:center;gap:6px;border:0;background:none;padding:6px 8px;border-radius:8px;color:inherit;font:inherit;font-weight:600;cursor:pointer}
+.cf-eye:hover{background:rgba(120,130,150,.12)}
+.cf-vchips{display:flex;gap:6px;margin-bottom:10px}
+.cf-vchips button{flex:1;min-height:38px;border-radius:99px;border:1px solid rgba(120,130,150,.25);background:none;color:inherit;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.cf-vchips button.on{background:#1d4ed8;border-color:#1d4ed8;color:#fff}
+.cf-vlist{display:flex;flex-direction:column;max-height:46vh;overflow-y:auto;margin-top:6px}
+.cf-vrow{display:flex;align-items:center;gap:10px;padding:8px 4px;min-height:52px}
+.cf-vrow .t{flex:1;min-width:0}
+.cf-vrow .t b{display:block;font-size:14.5px;overflow-wrap:anywhere}
+.cf-vrow .t small,.cf-vrow time{color:var(--dim);font-size:12.5px}
+.cf-spaces{display:flex;flex-direction:column;gap:6px;width:100%;max-width:620px;margin:0 auto 12px;background:none !important}
+.cf-sp{display:flex;gap:4px;padding:5px;border-radius:14px;background:var(--card,#fff);box-shadow:0 1px 2px rgba(15,23,42,.08);overflow-x:auto;scrollbar-width:none}
+.cf-sp::-webkit-scrollbar{display:none}
+.cf-sp button{position:relative;flex:1 1 auto;min-height:44px;display:flex;align-items:center;justify-content:center;gap:7px;padding:0 12px;border:0;border-radius:10px;background:none;color:var(--dim,#65676b);font:inherit;font-size:14px;font-weight:600;white-space:nowrap;cursor:pointer;transition:background .15s,color .15s}
+.cf-sp button:hover{background:rgba(120,130,150,.1)}
+.cf-sp button.on{background:#e8f0fe;color:#1d4ed8}
+html.ccpc-dark .cf-sp{background:#1f2533}
+html.ccpc-dark .cf-sp button.on{background:rgba(59,130,246,.22);color:#93c5fd}
+.cf-sp i{min-width:19px;height:19px;padding:0 5px;border-radius:99px;background:#e41e3f;color:#fff;font-style:normal;font-size:11px;font-weight:700;line-height:19px;text-align:center}
+.cf-sp i[hidden]{display:none}
+.cf-spaces small{display:block;text-align:center;font-size:12px;color:var(--dim,#65676b)}
 .cf-counts{display:flex;align-items:center;justify-content:space-between;padding:8px 14px;color:var(--dim);font-size:13.5px;min-height:36px}
 .cf-acts{display:flex;border-top:1px solid var(--line);margin:0 12px;padding:4px 0}
 .cf-act{flex:1;min-height:40px;display:flex !important;align-items:center;justify-content:center;gap:7px;border-radius:8px !important;font-weight:600 !important;color:var(--dim) !important;position:relative}
@@ -348,7 +373,8 @@ html.ccpc-dark .cf{--bg:#18191a;--card:#242526;--ink:#e4e6eb;--dim:#b0b3b8;--lin
   }
   function countsHtml(p) {
     const top = Object.entries(p.reactions).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k]) => REACT[k][0]).join('');
-    return `<span>${p.total ? `${top} ${p.total}` : ''}</span><span>${p.comments ? `${p.comments} comment${p.comments === 1 ? '' : 's'}` : ''}</span>`;
+    const eye = p.views == null ? '' : `<button type="button" class="cf-eye" data-do="viewers">${icon('eye', 17)}Seen by ${p.views}</button>`;
+    return `<span>${p.total ? `${top} ${p.total}` : ''}</span>${eye}<span>${p.comments ? `${p.comments} comment${p.comments === 1 ? '' : 's'}` : ''}</span>`;
   }
   function postHtml(p) {
     posts.set(p.id, p);
@@ -418,6 +444,66 @@ html.ccpc-dark .cf{--bg:#18191a;--card:#242526;--ink:#e4e6eb;--dim:#b0b3b8;--lin
       p.comments = r.comments.length;
       redrawPost(p.id);
     } catch (e) { box.innerHTML = `<div class="cf-err">${esc(e.message)}</div>`; }
+  }
+
+  async function viewersSheet(id) {
+    const o = sheet('Seen by', '<div class="cf-note" style="padding:0">Loading…</div>');
+    const box = o.querySelector('.cf-mb');
+    let all;
+    try { all = (await call('viewers', { id })).viewers; } catch (e) { box.innerHTML = `<div class="cf-err">${esc(e.message)}</div>`; return; }
+    if (!all.length) { box.innerHTML = '<div class="cf-note" style="padding:0">Nobody else has seen this post yet. Counting started when this feature was added.</div>'; return; }
+    const n = k => all.filter(v => v.kind === k).length;
+    box.innerHTML = `<div class="cf-vchips"><button type="button" class="on" data-k="">All ${all.length}</button><button type="button" data-k="staff">Teachers & staff ${n('staff')}</button><button type="button" data-k="student">Students ${n('student')}</button></div>
+      <input type="search" class="cf-find" placeholder="Search a name, class or designation…" aria-label="Search viewers"><div class="cf-vlist"></div>`;
+    const rows = box.querySelector('.cf-vlist'), find = box.querySelector('input');
+    let kind = '';
+    const paint = () => {
+      const text = find.value.trim().toLowerCase();
+      const show = all.filter(v => (!kind || v.kind === kind) && (!text || (v.name + ' ' + v.sub + ' ' + v.id).toLowerCase().includes(text)));
+      rows.innerHTML = show.length ? show.map(v => `<div class="cf-vrow">${avatar(v, 38)}<div class="t"><b>${esc(v.name)}</b><small>${esc(v.sub)}</small></div><time>${esc(ago(v.at))}</time></div>`).join('') : '<div class="cf-note">No one found.</div>';
+    };
+    find.addEventListener('input', paint);
+    box.addEventListener('click', e => {
+      const b = e.target.closest('[data-k]');
+      if (!b) return;
+      kind = b.dataset.k;
+      box.querySelectorAll('[data-k]').forEach(x => x.classList.toggle('on', x === b));
+      paint();
+    });
+    paint();
+  }
+
+  // Notes which posts have been on screen for a second, and sends them in small batches.
+  const viewSent = new Set(), viewDue = new Set(), viewTimers = new Map();
+  let viewEye = null, viewFlush = null;
+  function sendViews() {
+    viewFlush = null;
+    const ids = [...viewDue].slice(0, 40);
+    if (!ids.length || !opts) return;
+    ids.forEach(id => viewDue.delete(id));
+    call('views', { ids }).catch(() => ids.forEach(id => viewSent.delete(id)));
+  }
+  function watchViews() {
+    if (viewEye || !('IntersectionObserver' in window)) return;
+    viewEye = new IntersectionObserver(list => {
+      for (const x of list) {
+        const id = x.target.dataset.id;
+        const enough = x.isIntersecting && (x.intersectionRatio >= 0.5 || x.intersectionRect.height >= 240);
+        if (!enough) { clearTimeout(viewTimers.get(x.target)); viewTimers.delete(x.target); continue; }
+        if (viewSent.has(id) || viewTimers.has(x.target)) continue;
+        viewTimers.set(x.target, setTimeout(() => {
+          viewTimers.delete(x.target);
+          if (document.hidden || !x.target.isConnected || !x.target.getClientRects().length || viewSent.has(id)) return;
+          const p = posts.get(id);
+          if (!p || p.status !== 'approved' || (boot && p.author.id === boot.me.id)) return;
+          viewSent.add(id); viewDue.add(id);
+          if (!viewFlush) viewFlush = setTimeout(sendViews, 2500);
+        }, 1000));
+      }
+    }, { threshold: [0, 0.1, 0.25, 0.5, 0.75, 1] });
+    const scan = () => root && root.querySelectorAll('.cf-post[data-id]:not([data-eye])').forEach(el => { el.dataset.eye = '1'; viewEye.observe(el); });
+    new MutationObserver(scan).observe(document.body, { childList: true, subtree: true });
+    scan();
   }
 
   function reportSheet(id, commentId) {
@@ -703,6 +789,11 @@ html.ccpc-dark .cf{--bg:#18191a;--card:#242526;--ink:#e4e6eb;--dim:#b0b3b8;--lin
       return;
     }
     if (boot.admin && !boot.enabled) main.insertAdjacentHTML('beforeend', '<div class="cf-card cf-status" style="margin:0">The newsfeed is closed. Only Admins can see it now. Open it for everyone in Controls.</div>');
+    if (opts.spaces && opts.spaces.keys.length > 1) {
+      const bar = document.createElement('div');
+      main.appendChild(bar);
+      spaces(bar, opts.spaces, 'school');
+    }
     main.insertAdjacentHTML('beforeend', composeBar() + '<input type="search" class="cf-find" placeholder="Search the newsfeed…" aria-label="Search the newsfeed"><div class="cf-results" style="display:contents"></div>');
     const results = main.querySelector('.cf-results');
     markSeen();
@@ -742,6 +833,7 @@ html.ccpc-dark .cf{--bg:#18191a;--card:#242526;--ink:#e4e6eb;--dim:#b0b3b8;--lin
     const card = b.closest('.cf-post'), id = card && card.dataset.id, act = b.dataset.do;
     if (act === 'compose') composer();
     else if (act === 'menu') postMenu(id);
+    else if (act === 'viewers') viewersSheet(id);
     else if (act === 'like') {
       const wrap = b.closest('.cf-likewrap'), p = posts.get(id);
       if (p.mine) react(id, p.mine);
@@ -783,6 +875,37 @@ html.ccpc-dark .cf{--bg:#18191a;--card:#242526;--ink:#e4e6eb;--dim:#b0b3b8;--lin
     document.head.appendChild(st);
   }
   // The bar above the portal's own profile screen ("My details"), leading back to the newsfeed.
+  // The newsfeed and the Forum share one screen. This bar picks the space: the whole school,
+  // a class, the staff room or the activity log. The portal supplies where each one leads.
+  const SPACES = {
+    school: ['home', 'School', 'Everyone in the school can see these posts.'],
+    class: ['cap', 'Class', 'Posts for a class, its students and their teachers.'],
+    staff: ['users', 'Staff room', 'Only teachers and staff can see these posts.'],
+    activity: ['pulse', 'Activity', 'What colleagues have done in the portal lately.'],
+  };
+  const spaceCounts = {};
+  function paintSpaceCounts() {
+    document.querySelectorAll('.cf-sp [data-n]').forEach(b => {
+      const n = spaceCounts[b.dataset.n] || 0;
+      b.hidden = !n; b.textContent = n > 99 ? '99+' : n;
+    });
+  }
+  function setSpaceCounts(counts) { Object.assign(spaceCounts, counts || {}); paintSpaceCounts(); }
+  function spaces(el, cfg, active) {
+    addStyle();
+    const names = cfg.labels || {}, hints = cfg.hints || {};
+    el.className = 'cf cf-spaces';
+    el.innerHTML = `<div class="cf-sp" role="tablist">${cfg.keys.map(k => `<button type="button" role="tab" aria-selected="${k === active}" class="${k === active ? 'on' : ''}" data-sp="${k}">${icon(SPACES[k][0], 19)}<span>${esc(names[k] || SPACES[k][1])}</span><i data-n="${k}" hidden></i></button>`).join('')}</div><small>${esc(hints[active] || SPACES[active][2])}</small>`;
+    el.onclick = e => {
+      const b = e.target.closest('[data-sp]');
+      if (!b) return;
+      e.stopPropagation();
+      if (b.dataset.sp !== active) cfg.go(b.dataset.sp);
+    };
+    paintSpaceCounts();
+    if (cfg.counts) Promise.resolve(cfg.counts()).then(setSpaceCounts, () => {});
+  }
+
   function switcher(el, go) {
     addStyle();
     el.className = 'cf cf-switch';
@@ -798,6 +921,7 @@ html.ccpc-dark .cf{--bg:#18191a;--card:#242526;--ink:#e4e6eb;--dim:#b0b3b8;--lin
     root = el;
     root.classList.add('cf');
     root.addEventListener('click', onClick);
+    watchViews();
     if (!mq) {
       mq = window.matchMedia('(max-width: 900px)');
       mq.addEventListener('change', () => { phone = mq.matches; if (root && root.isConnected && boot && boot.enabled !== undefined && boot.me) go_(view, viewArg); });
@@ -809,5 +933,5 @@ html.ccpc-dark .cf{--bg:#18191a;--card:#242526;--ink:#e4e6eb;--dim:#b0b3b8;--lin
     if (options.post) go_('one', options.post); else go_(options.view || 'feed');
   }
 
-  window.CCPCFeed = { mount, switcher, watch, unwatch };
+  window.CCPCFeed = { mount, switcher, watch, unwatch, spaces, setSpaceCounts };
 })();

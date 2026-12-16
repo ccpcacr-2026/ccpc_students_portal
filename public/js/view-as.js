@@ -67,7 +67,7 @@
       const name = body ? String(body.action || body.fn || '') : '';
       // Blocked in both modes: these make the student look active, earn XP or use their AI allowance.
       if (same && (path === '/api/help-chat' || path === '/api/bus-log')) return deny('Chat and tracking are switched off while viewing as a student.', path);
-      if (same && path === '/api/feed' && name === 'seen') return Promise.resolve(new Response('{"result":"success"}', { status: 200, headers: { 'Content-Type': 'application/json' } }));
+      if (same && path === '/api/feed' && (name === 'seen' || name === 'views')) return Promise.resolve(new Response('{"result":"success"}', { status: 200, headers: { 'Content-Type': 'application/json' } }));
       if (name === 'study_beat') return deny('Study time is not counted while viewing as a student.', name);
       if (state.mode === 'edit') return realFetch(input, init);
       if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return realFetch(input, init);
