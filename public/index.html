@@ -516,6 +516,13 @@
         #profile-edit-bar .btn { min-height: 46px; display: inline-flex; align-items: center; gap: 6px; font-weight: 700; box-shadow: 0 8px 22px rgba(15,23,42,.22); }
         #profile-edit-bar .btn-outline-primary { background: var(--primary); border-color: var(--primary); color: #fff; }
         #profile-edit-bar .btn-outline-secondary { background: #fff; }
+        #profile-tabs { display: flex; background: #fff; border: 1px solid #e3e6ea; border-radius: 10px; margin-bottom: 14px; padding: 0 6px; }
+        #profile-tabs button { min-height: 44px; padding: 0 16px; border: 0; background: none; color: #5f6670; font-size: 14.5px; font-weight: 500; box-shadow: inset 0 -2px 0 transparent; }
+        #profile-tabs button.on { color: #17191c; font-weight: 600; box-shadow: inset 0 -2px 0 #1f3f8f; }
+        @media (max-width: 767px) { #profile-tabs { padding: 0; } #profile-tabs button { flex: 1; padding: 0 4px; font-size: 13.5px; } }
+        html.ccpc-dark #profile-tabs { background: #1b1e23; border-color: #2d3239; }
+        html.ccpc-dark #profile-tabs button.on { color: #e6e8eb; }
+        #profile-content.pf-social > :not(#profile-tabs):not(#profile-feed) { display: none !important; }
         /* ── Unfilled Red Dot ────────────────────────── */
         .nav-item-btn { position: relative; }
         .nav-unfilled-dot {
@@ -1583,7 +1590,8 @@
             if (!root || !window.CCPCFeed) return;
             const post = window._feedOpenPost || null, view = window._feedOpenView || null;
             window._feedOpenPost = window._feedOpenView = null;
-            window.CCPCFeed.mount(root, { call: _feedCall, post, view, details: () => switchTab('profile'), spaces: _feedSpaces() });
+            const arg = window._feedOpenArg || null; window._feedOpenArg = null;
+            window.CCPCFeed.mount(root, { call: _feedCall, post, view, arg, details: () => switchTab('profile'), spaces: _feedSpaces() });
         }
         // The class Forum is a space next to the newsfeed: School | My class.
         function _classSeenKey() { return 'ccpc_class_seen_' + ((loggedInStudent && loggedInStudent.student_id) || ''); }
@@ -1637,8 +1645,47 @@
                 _feedCall('boot').then(r => set(!!(r && r.me)), () => {});
             }, 0);
         }
+        // Details, Posts, Photos and About as tabs of one profile page.
+        let _profileTab = 'details';
+        function _profileTabShow(key) {
+            _profileTab = key;
+            const pane = document.getElementById('profile-content');
+            if (!pane) return;
+            pane.classList.toggle('pf-social', key !== 'details');
+            pane.querySelectorAll('#profile-tabs button').forEach(b => { b.classList.toggle('on', b.dataset.t === key); b.setAttribute('aria-selected', b.dataset.t === key); });
+            document.getElementById('profile-feed')?.remove();
+            if (key === 'details') return;
+            const box = document.createElement('div');
+            box.id = 'profile-feed';
+            document.getElementById('profile-tabs').after(box);
+            CCPCFeed.embed(box, {
+                call: _feedCall, tab: () => _profileTab,
+                open: (view, arg) => {
+                    if (view === 'one') window._feedOpenPost = arg; else { window._feedOpenView = view; window._feedOpenArg = arg; }
+                    switchTab('newsfeed');
+                }
+            });
+        }
+        function _profileTabs() {
+            const pane = document.getElementById('profile-content');
+            let bar = document.getElementById('profile-tabs');
+            if (!window._feedOn || !pane || !window.CCPCFeed) {
+                if (bar) { bar.remove(); document.getElementById('profile-feed')?.remove(); if (pane) pane.classList.remove('pf-social'); }
+                return;
+            }
+            if (bar && pane.contains(bar)) return;
+            _profileTab = 'details';
+            pane.classList.remove('pf-social');
+            bar = document.createElement('div');
+            bar.id = 'profile-tabs';
+            bar.setAttribute('role', 'tablist');
+            bar.innerHTML = [['details', 'Details'], ['posts', 'Posts'], ['photos', 'Photos'], ['about', 'About']].map(t => `<button type="button" role="tab" data-t="${t[0]}" class="${t[0] === 'details' ? 'on' : ''}" aria-selected="${t[0] === 'details'}">${t[1]}</button>`).join('');
+            bar.addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (b && b.dataset.t !== _profileTab) _profileTabShow(b.dataset.t); });
+            pane.insertBefore(bar, pane.firstChild);
+        }
         function _feedDetailsBar() {
             const pane = document.getElementById('profile-content');
+            _profileTabs();
             let bar = document.getElementById('feed-details-bar');
             if (!window._feedOn || !pane || !window.CCPCFeed) { if (bar) bar.remove(); return; }
             if (!bar || bar.nextElementSibling !== pane) {
@@ -9133,6 +9180,6 @@
         // Gyany, the help chat: shown only while a student is signed in (the pass is read each time a question is sent)
         GYANY.start({ endpoint: '/api/help-chat', portal: 'students', screen: { page: '[data-page-name]', menu: '#bottom-nav-container .nav-item-btn', menuHidden: true, tabs: '.hub-tab-btn', area: '.content-area' }, auth: function () { return window._quizToken ? { token: window._quizToken } : null; } });
     </script>
-<script src="/js/feed.js?v=6"></script>
+<script src="/js/feed.js?v=7"></script>
 </body>
 </html>

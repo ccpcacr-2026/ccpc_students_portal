@@ -130,6 +130,9 @@ html.ccpc-dark .cf-sp button.on{background:rgba(59,130,246,.22);color:#93c5fd}
 .cf-sp i{min-width:19px;height:19px;padding:0 5px;border-radius:99px;background:#e41e3f;color:#fff;font-style:normal;font-size:11px;font-weight:700;line-height:19px;text-align:center}
 .cf-sp i[hidden]{display:none}
 .cf-spaces small{display:block;text-align:center;font-size:12px;color:var(--dim,#65676b)}
+.cf.cf-bare{background:none;min-height:0;border-radius:0}
+.cf-emb .cf-main{max-width:640px;margin:0 auto;padding:4px 0 90px}
+.cf-emb .cf-card{margin:0}
 .cf-counts{display:flex;align-items:center;justify-content:space-between;padding:8px 14px;color:var(--dim);font-size:13.5px;min-height:36px}
 .cf-acts{display:flex;border-top:1px solid var(--line);margin:0 12px;padding:4px 0}
 .cf-act{flex:1;min-height:40px;display:flex !important;align-items:center;justify-content:center;gap:7px;border-radius:8px !important;font-weight:600 !important;color:var(--dim) !important;position:relative}
@@ -637,14 +640,22 @@ html.ccpc-dark .cf-sp button.on{background:none;color:#e6e8eb}
   }
 
   // ── screens ────────────────────────────────────────────────────────────
+  function openOwn(id) {
+    if (opts.details && (!id || String(id) === String(boot.me.id))) { opts.details(); return true; }
+    return false;
+  }
   function tabs() {
-    const t = [['feed', 'home', 'Newsfeed'], ['profile', 'user', 'My profile'], ...(opts.details ? [['details', 'card', 'My details']] : []), ['saved', 'bookmark', 'Saved']];
+    const t = [['feed', 'home', 'Newsfeed'], ['profile', 'user', 'My profile'], ['saved', 'bookmark', 'Saved']];
     if (boot.approver) t.push(['pending', 'check', 'Approvals', boot.pending, 'pending']);
     if (boot.admin) t.push(['controls', 'gear', 'Controls', boot.reports, 'reports']);
     return t;
   }
   const isOn = k => (k === 'profile' ? (view === 'profile' || view === 'user') && (!viewArg || viewArg === boot.me.id) : view === k);
   function frame() {
+    if (opts.embed) {
+      root.innerHTML = '<div class="cf-emb"><div class="cf-main"></div></div>';
+      return root.querySelector('.cf-main');
+    }
     const badge = t => (t[4] ? `<span class="cf-badge" data-badge="${t[4]}"${t[3] ? '' : ' hidden'}>${t[3] || 0}</span>` : '');
     if (phone) {
       root.innerHTML = `<div class="cf-ph"><nav class="cf-tabs">${tabs().map(t => `<button type="button" class="cf-tab${isOn(t[0]) ? ' on' : ''}" data-go="${t[0]}">${icon(t[1], 22)}<span>${t[0] === 'profile' ? 'Profile' : t[0] === 'details' ? 'Details' : t[2]}</span>${badge(t)}</button>`).join('')}</nav><div class="cf-main"></div></div>`;
@@ -688,7 +699,7 @@ html.ccpc-dark .cf-sp button.on{background:none;color:#e6e8eb}
     try { r = await call('profile', { user_id: id }); } catch (e) { box.innerHTML = `<div class="cf-empty">${esc(e.message)}</div>`; return; }
     if (mySeq !== seq) return;
     const p = r.person;
-    box.innerHTML = `<div class="cf-card">
+    box.innerHTML = opts.embed ? '<div class="cf-pbody" style="display:contents"></div>' : `<div class="cf-card">
         <div class="cf-cover"${r.cover ? ` style="background-image:url('${esc(r.cover)}')"` : ''}>${r.mine ? `<label class="cf-btn">${icon('photo', 18)} ${r.cover ? 'Change cover' : 'Add cover'}<input type="file" accept="image/*" hidden data-cover></label>` : ''}</div>
         <div class="cf-pinfo">${avatar(p, phone ? 108 : 132)}<h2>${esc(p.name)}</h2><p>${esc(p.sub)}</p>${r.bio ? `<p class="bio">${esc(r.bio)}</p>` : ''}
           ${r.mine ? '<button type="button" class="cf-btn pri" data-edit style="margin-top:6px">Edit profile</button>' : ''}</div>
@@ -706,7 +717,8 @@ html.ccpc-dark .cf-sp button.on{background:none;color:#e6e8eb}
         body.innerHTML = r.photos.length ? `<div class="cf-card cf-pics">${r.photos.map(u => `<button type="button" data-photo="${esc(u)}" aria-label="Open photo"><img src="${esc(u)}" alt="" loading="lazy"></button>`).join('')}</div>` : '<div class="cf-empty">No photos yet.</div>';
       } else {
         const rows = Object.entries(labels).filter(([k]) => r.about[k]).map(([k, l]) => `<div><dt>${l}</dt><dd>${esc(r.about[k])}</dd></div>`).join('');
-        body.innerHTML = `<div class="cf-card cf-about">${rows ? `<dl>${rows}</dl>` : `<div style="color:var(--dim)">${r.mine ? 'Tap Edit profile to tell people about yourself.' : 'Nothing here yet.'}</div>`}</div>`;
+        body.innerHTML = `<div class="cf-card cf-about">${opts.embed && r.bio ? `<div>${esc(r.bio)}</div>` : ''}${rows ? `<dl>${rows}</dl>` : `<div style="color:var(--dim)">${r.mine ? 'Tell people a little about yourself.' : 'Nothing here yet.'}</div>`}${opts.embed ? '<div><button type="button" class="cf-btn" data-edit>Edit</button></div>' : ''}</div>`;
+        body.querySelector('[data-edit]')?.addEventListener('click', editAbout);
       }
     }
     box.querySelectorAll('[data-pt]').forEach(b => b.addEventListener('click', () => show(b.dataset.pt)));
@@ -718,7 +730,8 @@ html.ccpc-dark .cf-sp button.on{background:none;color:#e6e8eb}
       toast('Uploading your cover photo…');
       try { const path = await upload('photo', await shrink(f, 1600)); await call('profile_save', { cover_path: path }); go_('profile'); } catch (e) { fail(e); }
     });
-    box.querySelector('[data-edit]')?.addEventListener('click', () => {
+    box.querySelector('[data-edit]')?.addEventListener('click', editAbout);
+    function editAbout() {
       const o = sheet('Edit profile', `<label><small>A few words about you</small><textarea rows="2" maxlength="300" data-k="bio">${esc(r.bio)}</textarea></label>
         ${Object.entries(labels).map(([k, l]) => `<label><small>${l}</small><input type="text" maxlength="300" data-k="${k}" value="${esc(r.about[k] || '')}"></label>`).join('')}
         <small style="color:var(--dim)">Everyone on the newsfeed can read this. Don’t write phone numbers or your address. Your name and photo come from your portal profile.</small>`,
@@ -728,8 +741,8 @@ html.ccpc-dark .cf-sp button.on{background:none;color:#e6e8eb}
         o.querySelectorAll('[data-k]').forEach(i => { if (i.dataset.k === 'bio') bio = i.value; else about[i.dataset.k] = i.value; });
         try { await call('profile_save', { bio, about }); o.remove(); toast('Profile saved.'); go_(view, viewArg); } catch (e) { fail(e); }
       });
-    });
-    show('posts');
+    }
+    show(opts.embed ? opts.embed.tab() : 'posts');
   }
 
   async function controlsScreen(box, mySeq) {
@@ -845,6 +858,8 @@ html.ccpc-dark .cf-sp button.on{background:none;color:#e6e8eb}
   }
 
   function go_(next, arg) {
+    // Inside the portal's own profile page only this person's profile is drawn here.
+    if (opts.embed && !(next === 'profile' || (next === 'user' && (!arg || String(arg) === String(boot.me.id))))) { opts.embed.open(next, arg || null); return; }
     view = next; viewArg = arg || null;
     const mySeq = ++seq;
     posts.clear();
@@ -898,9 +913,9 @@ html.ccpc-dark .cf-sp button.on{background:none;color:#e6e8eb}
       yt.replaceWith(f); return;
     }
     const tab = e.target.closest('[data-go]');
-    if (tab && root.contains(tab)) { if (tab.dataset.go === 'details') opts.details(); else go_(tab.dataset.go); return; }
+    if (tab && root.contains(tab)) { if (tab.dataset.go !== 'profile' || !openOwn()) go_(tab.dataset.go); return; }
     const person = e.target.closest('[data-person]');
-    if (person) { go_('user', person.dataset.person); return; }
+    if (person) { if (!openOwn(person.dataset.person)) go_('user', person.dataset.person); return; }
     const rb = e.target.closest('[data-react]');
     if (rb) { rb.closest('.cf-likewrap').classList.remove('open'); react(rb.closest('.cf-post').dataset.id, rb.dataset.react); return; }
     const b = e.target.closest('[data-do]');
@@ -984,7 +999,9 @@ html.ccpc-dark .cf-sp button.on{background:none;color:#e6e8eb}
   function switcher(el, go) {
     addStyle();
     el.className = 'cf cf-switch';
-    el.innerHTML = `<button type="button" data-s="feed">${icon('home', 19)}<span>Newsfeed</span></button><button type="button" data-s="profile">${icon('user', 19)}<span>My profile</span></button><button type="button" class="on" aria-current="page">${icon('card', 19)}<span>My details</span></button>`;
+    el.innerHTML = `<button type="button" data-s="feed">${icon('home', 19)}<span>Newsfeed</span></button><button type="button" data-s="profile">${icon('user', 19)}<span>My profile</span></button>`;
+    el.lastElementChild.classList.add('on');
+    el.lastElementChild.removeAttribute('data-s');
     el.onclick = e => { const b = e.target.closest('[data-s]'); if (b) go(b.dataset.s); };
   }
 
@@ -1005,8 +1022,14 @@ html.ccpc-dark .cf-sp button.on{background:none;color:#e6e8eb}
     root.innerHTML = '<div class="cf-empty">Loading the newsfeed…</div>';
     try { boot = await call('boot'); } catch (e) { root.innerHTML = `<div class="cf-empty">${esc(e.message)}</div>`; return; }
     if (!boot.me) { root.innerHTML = '<div class="cf-empty">The newsfeed is not open yet. It’s coming soon.</div>'; return; }
-    if (options.post) go_('one', options.post); else go_(options.view || 'feed');
+    if (options.post) go_('one', options.post); else go_(options.view || 'feed', options.arg);
+  }
+  // Posts, Photos or About, drawn inside the portal's own profile page.
+  // cfg: { call, tab: () => 'posts'|'photos'|'about', open: (view, arg) => void }
+  function embed(el, cfg) {
+    el.classList.add('cf-bare');
+    return mount(el, { call: cfg.call, embed: cfg, view: 'profile' });
   }
 
-  window.CCPCFeed = { mount, switcher, watch, unwatch, spaces, setSpaceCounts };
+  window.CCPCFeed = { mount, embed, switcher, watch, unwatch, spaces, setSpaceCounts };
 })();
