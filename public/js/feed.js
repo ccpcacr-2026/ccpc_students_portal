@@ -16,6 +16,7 @@
     video: '<rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3z"/>',
     comment: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.8A8 8 0 1 1 21 12z"/>',
     share: '<path d="M14 4l7 7-7 7v-4C8 14 5 16 3 20c0-7 4-11 11-12z"/>',
+    link: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.500-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
     cap: '<path d="M22 10 12 5 2 10l10 5 10-5z"/><path d="M6 12.5V17c3 2.5 9 2.5 12 0v-4.500"/>',
     users: '<circle cx="9" cy="8" r="3.500"/><path d="M2.500 20a6.500 6.500 0 0 1 13 0M16 5a3.500 3.500 0 0 1 0 6.500M18 14a6 6 0 0 1 3.500 6"/>',
     pulse: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
@@ -307,6 +308,20 @@ html.ccpc-dark .cf-sp button.on{background:none;color:#e6e8eb}
     if (!r || r.result !== 'success') throw new Error((r && r.message) || 'Something went wrong. Please try again.');
     return r;
   };
+  // A public post has a page anyone can open. Sending its link outside is noted once per post (it earns XP).
+  async function sendLink(id) {
+    const base = /^(localhost|127\.)/.test(location.hostname) ? location.origin : 'https://ccpc.portal.getinstigen.com';
+    const url = `${base}/news.html?post=${encodeURIComponent(id)}`;
+    let sent = false;
+    if (navigator.share) {
+      try { await navigator.share({ url }); sent = true; } catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    if (!sent) {
+      try { await navigator.clipboard.writeText(url); toast('Link copied. Paste it anywhere.'); } catch (e) { toast(url); return; }
+    }
+    call('shared', { id }).catch(() => {});
+  }
+
   function toast(text) {
     document.querySelectorAll('.cf-toast').forEach(t => t.remove());
     const t = document.createElement('div');
@@ -477,6 +492,7 @@ html.ccpc-dark .cf-sp button.on{background:none;color:#e6e8eb}
           <button type="button" class="cf-act${mine ? ' on' : ''}" data-do="like">${mine ? `<span>${mine[0]}</span>${mine[1]}` : `${icon('thumb')}Like`}</button></div>` : ''}
         <button type="button" class="cf-act" data-do="comments">${icon('comment')}Comment</button>
         ${boot.can.share && boot.can.post ? `<button type="button" class="cf-act" data-do="share">${icon('share')}Share</button>` : ''}
+        ${p.is_public && p.status === 'approved' ? `<button type="button" class="cf-act" data-do="link">${icon('link')}Send link</button>` : ''}
       </div>
       <div class="cf-comments" hidden></div>` : ''}
     </article>`;
@@ -932,6 +948,7 @@ html.ccpc-dark .cf-sp button.on{background:none;color:#e6e8eb}
       else wrap.classList.add('open');
     }
     else if (act === 'share') composer(null, posts.get(id));
+    else if (act === 'link') sendLink(id);
     else if (act === 'approve') { b.disabled = true; call('review', { id, approve: true }).then(() => reviewed(id, 'Approved. It is on the newsfeed now.'), x => { b.disabled = false; fail(x); }); }
     else if (act === 'reject') rejectSheet(id);
     else if (act === 'comments') {

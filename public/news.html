@@ -23,12 +23,13 @@
 <main id="list"><div class="e">Loading…</div></main>
 <script>
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-fetch('/api/feed-public').then(r => r.json()).then(({ posts }) => {
+fetch('/api/feed-public' + location.search).then(r => r.json()).then(({ posts }) => {
   const list = document.getElementById('list');
   list.textContent = '';
   if (!posts.length) { list.appendChild(el('div', 'e', 'There is no public news yet.')); return; }
   for (const p of posts) {
     const a = el('article'), h = el('div', 'h'), av = el('div', 'av'), w = el('div');
+    a.dataset.id = p.id || '';
     if (p.photo && /^https:/.test(p.photo)) av.style.backgroundImage = 'url("' + p.photo.replace(/["\\\n]/g, '') + '")';
     w.append(el('b', '', p.name), el('small', '', [p.sub, new Date(p.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })].filter(Boolean).join(' · ')));
     h.append(av, w); a.append(h);
@@ -37,6 +38,10 @@ fetch('/api/feed-public').then(r => r.json()).then(({ posts }) => {
     if (p.video) { const v = el('video'); v.src = p.video; v.controls = true; v.preload = 'metadata'; a.append(v); }
     list.appendChild(a);
   }
+  // Opened from a shared link: go to that post.
+  const want = new URLSearchParams(location.search).get('post');
+  const hit = want && [...list.children].find(a => a.dataset.id === want);
+  if (hit) { hit.style.outline = '2px solid #1f3f8f'; hit.scrollIntoView({ block: 'start' }); }
 }).catch(() => { document.getElementById('list').textContent = 'Could not load the news. Please try again.'; });
 </script>
 </body>
