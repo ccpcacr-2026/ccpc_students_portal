@@ -35,7 +35,7 @@
   const persist = () => { try { sessionStorage.setItem(KEY, JSON.stringify({ refresh: state.refresh, mode: state.mode, log: state.log, name: state.name })); } catch (_) { /* ignore */ } };
 
   // ── view-only guard ──────────────────────────────────────────────────────
-  const READ_ACTIONS = new Set('boot one comments profile card_decks card_form card_search cards history library my_cards my_materials status xp_total canteen_active_orders canteen_history canteen_menu balance shop arena rivals standings duel viewas_login viewas_end'.split(' '));
+  const READ_ACTIONS = new Set('boot unread one comments profile card_decks card_form card_search cards history library my_cards my_materials status xp_total canteen_active_orders canteen_history canteen_menu balance shop arena rivals standings duel viewas_login viewas_end'.split(' '));
   const READ_FIRST = new Set('get load list search find fetch read view check is has count lookup resolve preview export download stats summary report status history overview options show query validate verify exists available details leaderboard mine my today info'.split(' '));
   const WRITE_WORD = new Set('save set update create delete remove add mark submit send post upload record insert import reset change approve reject assign toggle publish touch beat ping track award claim redeem finish log visit login register enroll apply confirm cancel archive restore trigger generate issue pay transfer clear purge edit write store put patch rename replace reply react vote notify invite grant revoke place topup'.split(' '));
   const wordsOf = n => String(n || '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[^A-Za-z0-9]+/g, ' ').trim().toLowerCase().split(' ').filter(Boolean);
@@ -67,6 +67,7 @@
       const name = body ? String(body.action || body.fn || '') : '';
       // Blocked in both modes: these make the student look active, earn XP or use their AI allowance.
       if (same && (path === '/api/help-chat' || path === '/api/bus-log')) return deny('Chat and tracking are switched off while viewing as a student.', path);
+      if (same && path === '/api/feed' && name === 'seen') return Promise.resolve(new Response('{"result":"success"}', { status: 200, headers: { 'Content-Type': 'application/json' } }));
       if (name === 'study_beat') return deny('Study time is not counted while viewing as a student.', name);
       if (state.mode === 'edit') return realFetch(input, init);
       if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return realFetch(input, init);

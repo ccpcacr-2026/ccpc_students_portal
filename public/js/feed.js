@@ -189,6 +189,8 @@ html.ccpc-dark .cf{--bg:#18191a;--card:#242526;--ink:#e4e6eb;--dim:#b0b3b8;--lin
 .cf.cf-switch{min-height:0;display:flex;gap:4px;padding:4px;background:var(--card);border:1px solid var(--line);border-radius:12px;width:calc(100% - 16px);max-width:560px;margin:8px auto 12px}
 .cf-switch button{flex:1;min-width:0;min-height:44px;display:flex !important;align-items:center;justify-content:center;gap:6px;border-radius:9px !important;font-weight:600 !important;font-size:13px !important;color:var(--dim) !important}
 .cf-switch button.on{color:var(--acc) !important;background:var(--soft) !important}
+.cf-count{position:absolute;top:3px;right:4px;z-index:2;min-width:20px;height:20px;padding:0 5px;border-radius:99px;background:#e41e3f;color:#fff;font:700 11px/20px system-ui,sans-serif;letter-spacing:0;text-align:center;pointer-events:none;box-shadow:0 0 0 2px #fff}
+.cf-tab .cf-count{top:2px;right:auto;left:calc(50% + 5px);min-width:19px;height:19px;line-height:19px;font-size:10px}
 @media (prefers-reduced-motion:reduce){.cf *{transition:none !important}}
 `;
 
@@ -475,7 +477,7 @@ html.ccpc-dark .cf{--bg:#18191a;--card:#242526;--ink:#e4e6eb;--dim:#b0b3b8;--lin
 
   // ── screens ────────────────────────────────────────────────────────────
   function tabs() {
-    const t = [['feed', 'home', 'Newsfeed'], ['profile', 'user', 'My profile'], ['saved', 'bookmark', 'Saved']];
+    const t = [['feed', 'home', 'Newsfeed'], ['profile', 'user', 'My profile'], ...(opts.details ? [['details', 'card', 'My details']] : []), ['saved', 'bookmark', 'Saved']];
     if (boot.approver) t.push(['pending', 'check', 'Approvals', boot.pending, 'pending']);
     if (boot.admin) t.push(['controls', 'gear', 'Controls', boot.reports, 'reports']);
     return t;
@@ -484,7 +486,7 @@ html.ccpc-dark .cf{--bg:#18191a;--card:#242526;--ink:#e4e6eb;--dim:#b0b3b8;--lin
   function frame() {
     const badge = t => (t[4] ? `<span class="cf-badge" data-badge="${t[4]}"${t[3] ? '' : ' hidden'}>${t[3] || 0}</span>` : '');
     if (phone) {
-      root.innerHTML = `<div class="cf-ph"><nav class="cf-tabs">${tabs().map(t => `<button type="button" class="cf-tab${isOn(t[0]) ? ' on' : ''}" data-go="${t[0]}">${icon(t[1], 22)}<span>${t[0] === 'profile' ? 'Profile' : t[2]}</span>${badge(t)}</button>`).join('')}</nav><div class="cf-main"></div></div>`;
+      root.innerHTML = `<div class="cf-ph"><nav class="cf-tabs">${tabs().map(t => `<button type="button" class="cf-tab${isOn(t[0]) ? ' on' : ''}" data-go="${t[0]}">${icon(t[1], 22)}<span>${t[0] === 'profile' ? 'Profile' : t[0] === 'details' ? 'Details' : t[2]}</span>${badge(t)}</button>`).join('')}</nav><div class="cf-main"></div></div>`;
     } else {
       const wide = root.clientWidth >= 1130;
       root.innerHTML = `<div class="cf-pc${wide ? '' : ' two'}"><aside class="cf-left">${tabs().map(t => `<button type="button" class="cf-nav${isOn(t[0]) ? ' on' : ''}" data-go="${t[0]}">${t[0] === 'profile' ? avatar(boot.me, 32) : icon(t[1], 24)}<span>${t[0] === 'profile' ? esc(boot.me.name) : t[2]}</span>${badge(t)}</button>`).join('')}</aside>
@@ -643,6 +645,44 @@ html.ccpc-dark .cf{--bg:#18191a;--card:#242526;--ink:#e4e6eb;--dim:#b0b3b8;--lin
     };
   }
 
+  // ── new-post counter on the menu icon ──────────────────────────────────
+  let watching = null;
+  function paintCount() {
+    if (!watching) return;
+    const n = watching.count, text = n > 99 ? '99+' : String(n);
+    document.querySelectorAll(watching.selector + ', .cf [data-go=feed]').forEach(el => {
+      let b = el.querySelector('.cf-count');
+      if (!n) { if (b) b.remove(); return; }
+      if (!b) {
+        if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
+        b = document.createElement('span'); b.className = 'cf-count'; el.appendChild(b);
+      }
+      if (b.textContent !== text) { b.textContent = text; b.title = text + ' new'; }
+    });
+  }
+  function askCount() {
+    const w = watching;
+    if (!w || document.hidden) return;
+    w.call('unread', {}).then(r => { if (w === watching && r && r.result === 'success') { w.count = r.count || 0; paintCount(); } }, () => {});
+  }
+  // watch(call, selector) keeps a red count of unseen posts on every element matching selector.
+  function watch(call_, selector) {
+    unwatch();
+    addStyle();
+    watching = { call: call_, selector, count: 0, timers: [setInterval(askCount, 60000), setInterval(paintCount, 1000)] };
+    askCount();
+  }
+  function unwatch() {
+    if (!watching) return;
+    watching.timers.forEach(clearInterval);
+    watching = null;
+    document.querySelectorAll('.cf-count').forEach(b => b.remove());
+  }
+  document.addEventListener('visibilitychange', askCount);
+  function markSeen() {
+    call('seen').then(() => { if (watching) { watching.count = 0; paintCount(); } }, () => {});
+  }
+
   function go_(next, arg) {
     view = next; viewArg = arg || null;
     const mySeq = ++seq;
@@ -654,12 +694,18 @@ html.ccpc-dark .cf{--bg:#18191a;--card:#242526;--ink:#e4e6eb;--dim:#b0b3b8;--lin
     if (view === 'pending') { fillList(main, { scope: 'pending' }, 'Nothing is waiting for approval.', mySeq); return; }
     if (view === 'one') {
       main.innerHTML = '<div class="cf-empty">Loading…</div>';
-      call('one', { id: viewArg }).then(r => { if (mySeq === seq) main.innerHTML = postHtml(r.post); }, e => { if (mySeq === seq) main.innerHTML = `<div class="cf-empty">${esc(e.message)}</div>`; });
+      call('one', { id: viewArg }).then(r => {
+        if (mySeq !== seq) return;
+        main.innerHTML = postHtml(r.post);
+        const card = main.querySelector('.cf-post');
+        if (card && card.querySelector('.cf-comments')) loadComments(card);
+      }, e => { if (mySeq === seq) main.innerHTML = `<div class="cf-empty">${esc(e.message)}</div>`; });
       return;
     }
     if (boot.admin && !boot.enabled) main.insertAdjacentHTML('beforeend', '<div class="cf-card cf-status" style="margin:0">The newsfeed is closed. Only Admins can see it now. Open it for everyone in Controls.</div>');
     main.insertAdjacentHTML('beforeend', composeBar() + '<input type="search" class="cf-find" placeholder="Search the newsfeed…" aria-label="Search the newsfeed"><div class="cf-results" style="display:contents"></div>');
     const results = main.querySelector('.cf-results');
+    markSeen();
     fillList(results, { scope: 'all' }, 'No posts yet. Be the first to share something.', mySeq);
     let timer = null;
     main.querySelector('.cf-find').addEventListener('input', e => {
@@ -686,7 +732,7 @@ html.ccpc-dark .cf{--bg:#18191a;--card:#242526;--ink:#e4e6eb;--dim:#b0b3b8;--lin
       yt.replaceWith(f); return;
     }
     const tab = e.target.closest('[data-go]');
-    if (tab && root.contains(tab)) { go_(tab.dataset.go); return; }
+    if (tab && root.contains(tab)) { if (tab.dataset.go === 'details') opts.details(); else go_(tab.dataset.go); return; }
     const person = e.target.closest('[data-person]');
     if (person) { go_('user', person.dataset.person); return; }
     const rb = e.target.closest('[data-react]');
@@ -763,5 +809,5 @@ html.ccpc-dark .cf{--bg:#18191a;--card:#242526;--ink:#e4e6eb;--dim:#b0b3b8;--lin
     if (options.post) go_('one', options.post); else go_(options.view || 'feed');
   }
 
-  window.CCPCFeed = { mount, switcher };
+  window.CCPCFeed = { mount, switcher, watch, unwatch };
 })();

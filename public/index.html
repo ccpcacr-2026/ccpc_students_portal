@@ -1589,6 +1589,7 @@
                 document.querySelectorAll('[data-tab-id="profile"]').forEach(el => { el.style.display = on ? 'none' : ''; });
                 _feedDetailsBar();
                 _refreshHomeGridIfVisible();
+                if (window.CCPCFeed) { if (on) CCPCFeed.watch(_feedCall, `[data-tab-id="newsfeed"], #mobile-home-section button[onclick="switchTab('newsfeed')"]`); else CCPCFeed.unwatch(); }
             };
             set(false);
             setTimeout(() => {
@@ -3505,7 +3506,7 @@
         const NOTIF_TYPE_ICON = {
             diary_entry: 'bi-journal-text', diary_discipline: 'bi-exclamation-triangle-fill',
             diary_case_committee: 'bi-people-fill', diary_reply: 'bi-reply-fill',
-            forum_post: 'bi-chat-square-text-fill',
+            forum_post: 'bi-chat-square-text-fill', feed: 'bi-newspaper',
             group_form_revision: 'bi-arrow-counterclockwise',
             group_form_review_approved: 'bi-check-circle-fill',
             group_form_review_rejected: 'bi-x-circle-fill',
@@ -9091,6 +9092,6 @@
         // Gyany, the help chat: shown only while a student is signed in (the pass is read each time a question is sent)
         GYANY.start({ endpoint: '/api/help-chat', portal: 'students', screen: { page: '[data-page-name]', menu: '#bottom-nav-container .nav-item-btn', menuHidden: true, tabs: '.hub-tab-btn', area: '.content-area' }, auth: function () { return window._quizToken ? { token: window._quizToken } : null; } });
     </script>
-<script src="/js/feed.js?v=2"></script>
+<script src="/js/feed.js?v=3"></script>
 </body>
 </html>
