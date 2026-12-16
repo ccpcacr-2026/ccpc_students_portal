@@ -1,0 +1,750 @@
+// Newsfeed + profile screens. This file is identical in ccpc-teachers and ccpc-students.
+// Use: CCPCFeed.mount(element, { call: (action, payload) => Promise<json> })
+// The server side is lib/feed-core.mjs.
+(function () {
+  'use strict';
+  if (window.CCPCFeed) return;
+
+  const REACT = { like: ['👍', 'Like'], love: ['❤️', 'Love'], haha: ['😂', 'Haha'], wow: ['😮', 'Wow'], sad: ['😢', 'Sad'], clap: ['👏', 'Bravo'] };
+  const ICON = {
+    home: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+    user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+    bookmark: '<path d="M6 3h12v18l-6-4-6 4z"/>',
+    check: '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
+    gear: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
+    photo: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m4 19 6-6 4 4 3-3 3 3"/>',
+    video: '<rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3z"/>',
+    comment: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.8A8 8 0 1 1 21 12z"/>',
+    share: '<path d="M14 4l7 7-7 7v-4C8 14 5 16 3 20c0-7 4-11 11-12z"/>',
+    thumb: '<path d="M7 10v11H4V10zM7 11l4-8a2 2 0 0 1 2 2v4h6a2 2 0 0 1 2 2.3l-1.3 8a2 2 0 0 1-2 1.7H7"/>',
+    more: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
+    pin: '<path d="M9 3h6l-1 7 4 3v2H6v-2l4-3zM12 15v6"/>',
+    globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
+    back: '<path d="M15 5l-7 7 7 7"/>',
+    x: '<path d="M6 6l12 12M18 6 6 18"/>',
+  };
+  const icon = (n, s) => `<svg width="${s || 20}" height="${s || 20}" viewBox="0 0 24 24" fill="${n === 'more' ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[n]}</svg>`;
+  const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const initials = n => String(n || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+  const avatar = (p, size) => `<span class="cf-av" style="--s:${size || 40}px">${p && p.photo ? `<img src="${esc(p.photo)}" alt="" loading="lazy" onerror="this.remove()">` : ''}<i>${esc(initials(p && p.name))}</i></span>`;
+  function ago(iso) {
+    const d = new Date(iso), s = (Date.now() - d) / 1000;
+    if (s < 60) return 'Just now';
+    if (s < 3600) return Math.floor(s / 60) + ' min';
+    if (s < 86400) return Math.floor(s / 3600) + ' h';
+    if (s < 7 * 86400) return Math.floor(s / 86400) + ' d';
+    return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' });
+  }
+  const linkify = t => esc(t).replace(/https?:\/\/[^\s<]+/g, u => `<a href="${u}" target="_blank" rel="noopener noreferrer nofollow">${u}</a>`);
+  const youtubeId = t => { const m = /(?:youtube\.com\/(?:watch\?(?:[^\s]*&)?v=|shorts\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/.exec(t || ''); return m ? m[1] : null; };
+
+  const CSS = `
+.cf{--bg:#f0f2f5;--card:#fff;--ink:#1c1e21;--dim:#65676b;--line:#e4e6eb;--soft:#f0f2f5;--acc:#1b5fc1;--acc-ink:#fff;--bad:#c62828;
+  color:var(--ink);font-size:15px;line-height:1.45;text-align:left;background:var(--bg);min-height:70vh;border-radius:16px}
+html.ccpc-dark .cf{--bg:#18191a;--card:#242526;--ink:#e4e6eb;--dim:#b0b3b8;--line:#3a3b3c;--soft:#3a3b3c;--acc:#4599ff}
+.cf *{box-sizing:border-box}
+.cf button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0;margin:0}
+.cf button:focus-visible,.cf a:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.cf a{color:var(--acc);word-break:break-word}
+.cf .cf-av{width:var(--s);height:var(--s);flex:none;border-radius:50%;position:relative;overflow:hidden;background:var(--soft);display:inline-flex;align-items:center;justify-content:center}
+.cf .cf-av img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:1}
+.cf .cf-av i{font-style:normal;font-weight:700;font-size:calc(var(--s)*.36);color:var(--dim)}
+.cf-card{background:var(--card);border-radius:12px;box-shadow:0 1px 2px rgba(0,0,0,.1)}
+.cf-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:0 16px !important;border-radius:9px !important;font-weight:600 !important;background:var(--soft) !important}
+.cf-btn.pri{background:var(--acc) !important;color:var(--acc-ink) !important}
+.cf-btn.bad{background:var(--bad) !important;color:#fff !important}
+.cf-btn[disabled]{opacity:.5;cursor:default}
+.cf-pc{display:grid;grid-template-columns:230px minmax(0,590px) 280px;gap:20px;justify-content:center;padding:18px}
+.cf-pc .cf-left,.cf-pc .cf-right{position:sticky;top:12px;align-self:start;display:flex;flex-direction:column;gap:12px}
+.cf-pc.two{grid-template-columns:220px minmax(0,620px)}
+.cf-pc.two .cf-right{display:none}
+.cf-nav{display:flex;align-items:center;gap:12px;width:100%;min-height:44px;padding:6px 10px !important;border-radius:10px !important;text-align:left;font-weight:600 !important}
+.cf-nav:hover{background:var(--soft) !important}
+.cf-nav.on{background:var(--card) !important;color:var(--acc) !important;box-shadow:0 1px 2px rgba(0,0,0,.1)}
+.cf-badge{margin-left:auto;min-width:22px;height:22px;padding:0 6px;border-radius:99px;background:#e41e3f;color:#fff;font-size:12px;font-weight:700;display:inline-flex;align-items:center;justify-content:center}
+.cf-ph{display:flex;flex-direction:column}
+.cf-tabs{display:flex;background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5;border-radius:12px 12px 0 0}
+.cf-tab{flex:1;min-height:48px;display:flex !important;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px !important;font-weight:600 !important;color:var(--dim) !important;position:relative;border-bottom:3px solid transparent !important}
+.cf-tab.on{color:var(--acc) !important;border-bottom-color:var(--acc) !important}
+.cf-tab .cf-badge{position:absolute;top:3px;left:calc(50% + 5px);min-width:19px;height:19px;font-size:10px}
+.cf-main{display:flex;flex-direction:column;gap:12px;min-width:0}
+.cf-ph .cf-main{gap:8px;padding:8px 0 90px}
+.cf-ph .cf-card{border-radius:0}
+.cf-ph .cf-pad{margin:0 10px}
+.cf-compose{display:flex;align-items:center;gap:10px;padding:12px}
+.cf-compose .t{flex:1;min-height:42px;border-radius:99px !important;background:var(--soft) !important;text-align:left;padding:0 16px !important;color:var(--dim) !important}
+.cf-compose .p{width:42px;height:42px;border-radius:50% !important;display:flex !important;align-items:center;justify-content:center;color:#2e9e4f !important}
+.cf-find{background:var(--card) !important;border-radius:99px !important}
+.cf-ph .cf-find{width:calc(100% - 20px) !important;margin:0 10px}
+.cf-note{padding:10px 14px;font-size:14px;color:var(--dim)}
+.cf-post{padding-top:12px}
+.cf-head{display:flex;gap:10px;align-items:center;padding:0 12px}
+.cf-who{min-width:0;flex:1}
+.cf-who b{display:block;font-weight:600;text-align:left}
+.cf-who b:hover{text-decoration:underline}
+.cf-who small{display:flex;gap:5px;align-items:center;color:var(--dim);font-size:12.5px;flex-wrap:wrap}
+.cf-dots{width:40px;height:40px;border-radius:50% !important;display:flex !important;align-items:center;justify-content:center;color:var(--dim) !important}
+.cf-dots:hover{background:var(--soft) !important}
+.cf-body{padding:8px 12px 10px;white-space:pre-wrap;overflow-wrap:anywhere}
+.cf-body.big{font-size:19px}
+.cf-grid{display:grid;gap:3px;background:var(--line)}
+.cf-grid.n2,.cf-grid.n3,.cf-grid.n4{grid-template-columns:1fr 1fr}
+.cf-grid.n3>:first-child{grid-column:span 2}
+.cf-grid button{position:relative;display:block;width:100%;overflow:hidden;background:var(--soft) !important}
+.cf-grid img{display:block;width:100%;height:100%;object-fit:cover;aspect-ratio:1}
+.cf-grid.n1 img{aspect-ratio:auto;max-height:560px;object-fit:contain}
+.cf-grid .more{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.45);color:#fff;font-size:28px;font-weight:600}
+.cf-video{display:block;width:100%;max-height:560px;background:#000}
+.cf-yt{position:relative;display:block;width:100%;aspect-ratio:16/9;background:#000;border:0}
+.cf-yt img{width:100%;height:100%;object-fit:cover;display:block}
+.cf-yt span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+.cf-yt span::after{content:"▶";width:64px;height:44px;border-radius:12px;background:rgba(204,0,0,.92);color:#fff;display:flex;align-items:center;justify-content:center;font-size:20px}
+.cf-shared{margin:0 12px 10px;border:1px solid var(--line);border-radius:10px;overflow:hidden;padding-top:10px}
+.cf-status{margin:0 12px 10px;padding:10px 12px;border-radius:10px;font-size:13.5px;background:#fff4d6;color:#6b5200}
+.cf-status.no{background:#fde8e8;color:#8a1c1c}
+.cf-review{display:flex;gap:8px;padding:0 12px 12px}
+.cf-review .cf-btn{flex:1}
+.cf-counts{display:flex;align-items:center;justify-content:space-between;padding:8px 14px;color:var(--dim);font-size:13.5px;min-height:36px}
+.cf-acts{display:flex;border-top:1px solid var(--line);margin:0 12px;padding:4px 0}
+.cf-act{flex:1;min-height:40px;display:flex !important;align-items:center;justify-content:center;gap:7px;border-radius:8px !important;font-weight:600 !important;color:var(--dim) !important;position:relative}
+.cf-act:hover{background:var(--soft) !important}
+.cf-act.on{color:var(--acc) !important}
+.cf-likewrap{flex:1;display:flex;position:relative}
+.cf-picker{position:absolute;bottom:calc(100% + 4px);left:0;display:none;gap:2px;padding:6px;background:var(--card);border-radius:99px;box-shadow:0 4px 16px rgba(0,0,0,.22);z-index:6}
+.cf-likewrap.open .cf-picker{display:flex}
+.cf-picker button{width:42px;height:42px;font-size:26px !important;border-radius:50% !important;transition:transform .12s}
+.cf-picker button:hover{transform:scale(1.25)}
+.cf-comments{border-top:1px solid var(--line);padding:10px 12px 12px;display:flex;flex-direction:column;gap:10px}
+.cf-c{display:flex;gap:8px}
+.cf-c.re{margin-left:42px}
+.cf-c .b{background:var(--soft);border-radius:16px;padding:7px 12px;min-width:0;overflow-wrap:anywhere;white-space:pre-wrap;font-size:14px}
+.cf-c .b b{display:block;font-size:13px;font-weight:600}
+.cf-c .m{display:flex;gap:14px;padding:3px 12px 0;font-size:12px;color:var(--dim)}
+.cf-c .m button{font-weight:600 !important;min-height:26px}
+.cf-cin{display:flex;gap:8px;align-items:flex-end}
+.cf textarea,.cf input[type=text],.cf input[type=search],.cf input[type=number]{font:inherit;color:var(--ink);background:var(--soft);border:1px solid transparent;border-radius:12px;padding:10px 12px;width:100%;outline:none;font-size:16px}
+.cf textarea:focus,.cf input:focus{border-color:var(--acc)}
+.cf-cin textarea{min-height:42px;max-height:140px;resize:none;border-radius:20px !important}
+.cf-empty{text-align:center;padding:40px 20px;color:var(--dim)}
+.cf-more{align-self:center}
+.cf-over{position:fixed;inset:0;z-index:2147483100;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px}
+.cf-over .cf{min-height:0;background:var(--card);width:100%;max-width:520px;max-height:calc(100dvh - 32px);display:flex;flex-direction:column;border-radius:14px}
+.cf-over.ph{align-items:flex-end;padding:0}
+.cf-over.ph .cf{max-width:none;max-height:92dvh;border-radius:16px 16px 0 0;padding-bottom:env(safe-area-inset-bottom)}
+.cf-mh{display:flex;align-items:center;justify-content:space-between;padding:10px 10px 10px 16px;border-bottom:1px solid var(--line);font-weight:700}
+.cf-mh button{width:40px;height:40px;border-radius:50% !important;display:flex !important;align-items:center;justify-content:center;background:var(--soft) !important}
+.cf-mb{padding:14px 16px;overflow-y:auto;display:flex;flex-direction:column;gap:12px}
+.cf-mf{padding:10px 16px 16px;display:flex;gap:8px}
+.cf-mf .cf-btn{flex:1}
+.cf-err{color:var(--bad);font-size:13.5px}
+.cf-prev{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.cf-prev>div{position:relative;border-radius:10px;overflow:hidden;background:var(--soft);aspect-ratio:1}
+.cf-prev img,.cf-prev video{width:100%;height:100%;object-fit:cover;display:block}
+.cf-prev button{position:absolute;top:4px;right:4px;width:30px;height:30px;border-radius:50% !important;background:rgba(0,0,0,.6) !important;color:#fff !important;display:flex !important;align-items:center;justify-content:center}
+.cf-menu{display:flex;flex-direction:column;padding:6px}
+.cf-menu button{text-align:left;min-height:48px;padding:0 14px !important;border-radius:10px !important;font-weight:600 !important}
+.cf-menu button:hover{background:var(--soft) !important}
+.cf-menu button.bad{color:var(--bad) !important}
+.cf-light{position:fixed;inset:0;z-index:2147483150;background:rgba(0,0,0,.92);display:flex;align-items:center;justify-content:center}
+.cf-light img{max-width:100%;max-height:100%;object-fit:contain}
+.cf-light button{position:absolute;border:0;border-radius:50%;width:46px;height:46px;background:rgba(255,255,255,.16);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.cf-toast{position:fixed;left:50%;bottom:calc(86px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:2147483200;background:#1c1e21;color:#fff;border-radius:99px;padding:10px 18px;font-size:14px;max-width:calc(100vw - 32px);text-align:center}
+.cf-cover{height:200px;background:linear-gradient(120deg,#1b5fc1,#2e9e8f);background-size:cover;background-position:center;border-radius:12px 12px 0 0;position:relative}
+.cf-ph .cf-cover{height:150px;border-radius:0}
+.cf-cover .cf-btn{position:absolute;right:10px;bottom:10px;background:var(--card) !important;min-height:36px}
+.cf-ph .cf-cover .cf-btn{bottom:auto;top:10px}
+.cf-pinfo{display:flex;flex-direction:column;align-items:center;text-align:center;padding:0 16px 16px;gap:6px}
+.cf-pinfo .cf-av{margin-top:-64px;border:4px solid var(--card);z-index:1}
+.cf-ph .cf-pinfo .cf-av{margin-top:-54px}
+.cf-pinfo h2{margin:2px 0 0;font-size:22px;font-weight:700;color:var(--ink);line-height:1.25}
+.cf-pinfo p{margin:0;color:var(--dim);max-width:46ch}
+.cf-pinfo p.bio{color:var(--ink)}
+.cf-ptabs{display:flex;gap:4px;border-top:1px solid var(--line);padding:4px 8px}
+.cf-ptabs button{min-height:42px;padding:0 16px !important;border-radius:9px !important;font-weight:600 !important;color:var(--dim) !important}
+.cf-ptabs button.on{color:var(--acc) !important;background:var(--soft) !important}
+.cf-about{padding:14px 16px;display:flex;flex-direction:column;gap:12px}
+.cf-about dt{font-size:12px;color:var(--dim);font-weight:600}
+.cf-about dd{margin:2px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.cf-about dl{margin:0;display:flex;flex-direction:column;gap:12px}
+.cf-pics{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:8px}
+.cf-pics button img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;display:block}
+.cf-sec{padding:14px 16px;display:flex;flex-direction:column;gap:4px}
+.cf-sec h3{margin:0 0 6px;font-size:15px;font-weight:700;color:var(--ink)}
+.cf-sw{display:flex;align-items:center;gap:12px;min-height:52px;width:100%;text-align:left}
+.cf-sw .l{flex:1;min-width:0}
+.cf-sw .l small{display:block;color:var(--dim);font-size:12.5px}
+.cf-sw .k{width:46px;height:28px;border-radius:99px;background:#bcc0c4;position:relative;flex:none;transition:background .15s}
+.cf-sw .k::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:left .15s}
+.cf-sw[aria-checked=true] .k{background:var(--acc)}
+.cf-sw[aria-checked=true] .k::after{left:21px}
+.cf-row{display:flex;align-items:center;gap:10px;min-height:50px}
+.cf-row .n{flex:1;min-width:0}
+.cf-row .n small{display:block;color:var(--dim);font-size:12.5px}
+.cf-hits{display:flex;flex-direction:column}
+.cf-hits:not(:empty){border:1px solid var(--line);border-radius:12px;padding:4px 8px}
+.cf-rep{border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+@media (prefers-reduced-motion:reduce){.cf *{transition:none !important}}
+`;
+
+  let root = null, opts = null, boot = null, view = 'feed', viewArg = null, phone = false, seq = 0;
+  const posts = new Map();
+
+  const call = async (action, payload) => {
+    let r;
+    try { r = await opts.call(action, payload || {}); } catch (e) { throw new Error((e && e.message) || 'No connection. Please try again.'); }
+    if (!r || r.result !== 'success') throw new Error((r && r.message) || 'Something went wrong. Please try again.');
+    return r;
+  };
+  function toast(text) {
+    document.querySelectorAll('.cf-toast').forEach(t => t.remove());
+    const t = document.createElement('div');
+    t.className = 'cf-toast'; t.textContent = text; t.setAttribute('role', 'status');
+    document.body.appendChild(t);
+    setTimeout(() => t.remove(), 3500);
+  }
+  const fail = e => toast(e.message || String(e));
+
+  function sheet(title, bodyHtml, footHtml) {
+    const o = document.createElement('div');
+    o.className = 'cf-over' + (phone ? ' ph' : '');
+    o.innerHTML = `<div class="cf" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="cf-mh"><span>${esc(title)}</span><button type="button" data-x aria-label="Close">${icon('x')}</button></div><div class="cf-mb">${bodyHtml}</div>${footHtml ? `<div class="cf-mf">${footHtml}</div>` : ''}</div>`;
+    o.addEventListener('click', e => { if (e.target === o || e.target.closest('[data-x]')) o.remove(); });
+    document.body.appendChild(o);
+    return o;
+  }
+  function ask(title, text, yes, bad) {
+    return new Promise(done => {
+      const o = sheet(title, `<div>${esc(text)}</div>`, `<button type="button" class="cf-btn" data-x>Cancel</button><button type="button" class="cf-btn ${bad ? 'bad' : 'pri'}" data-yes>${esc(yes)}</button>`);
+      o.addEventListener('click', e => {
+        if (e.target.closest('[data-yes]')) { o.remove(); done(true); }
+        else if (e.target === o || e.target.closest('[data-x]')) done(false);
+      });
+    });
+  }
+  function lightbox(url) {
+    const o = document.createElement('div');
+    o.className = 'cf-light';
+    o.innerHTML = `<img src="${esc(url)}" alt=""><button type="button" style="top:14px;right:14px" aria-label="Close">${icon('x', 24)}</button>`;
+    o.addEventListener('click', e => { if (e.target.tagName !== 'IMG') o.remove(); });
+    document.body.appendChild(o);
+  }
+
+  // ── uploads ────────────────────────────────────────────────────────────
+  function shrink(file, maxSide) {
+    if (file.type === 'image/gif') return Promise.resolve(file);
+    return new Promise((done, bad) => {
+      const url = URL.createObjectURL(file), img = new Image();
+      img.onload = () => {
+        const k = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        const g = c.getContext('2d');
+        g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+        g.drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        c.toBlob(b => (b ? done(b) : bad(new Error('That photo could not be read.'))), 'image/jpeg', 0.8);
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); bad(new Error('That photo could not be read.')); };
+      img.src = url;
+    });
+  }
+  async function upload(kind, blob) {
+    const r = await call('upload', { kind, type: blob.type, size: blob.size });
+    const res = await fetch(r.url, { method: 'PUT', headers: { 'Content-Type': blob.type }, body: blob });
+    if (!res.ok) throw new Error('The upload did not finish. Please try again.');
+    return r.path;
+  }
+
+  // ── composer ───────────────────────────────────────────────────────────
+  function composer(edit, share) {
+    const files = [];
+    const canFiles = !edit && !share;
+    const o = sheet(edit ? 'Edit post' : share ? 'Share post' : 'Create post',
+      `<div class="cf-row">${avatar(boot.me, 42)}<div class="n"><b>${esc(boot.me.name)}</b><small>${boot.needs_approval ? 'Will appear after it is approved' : 'Will appear on the newsfeed now'}</small></div></div>
+       <textarea rows="5" maxlength="5000" placeholder="${share ? 'Say something about this…' : 'What’s on your mind?'}">${edit ? esc(edit.body) : ''}</textarea>
+       ${share ? `<div class="cf-rep"><b>${esc(share.author.name)}</b><div>${esc(String(share.body || '').slice(0, 280))}</div></div>` : ''}
+       ${canFiles ? `<div class="cf-prev"></div>
+       <div class="cf-row">
+         <label class="cf-btn">${icon('photo')} Photos<input type="file" accept="image/*" multiple hidden data-f="photo"></label>
+         ${boot.can.video ? `<label class="cf-btn">${icon('video')} Video<input type="file" accept="video/mp4,video/webm,video/quicktime" hidden data-f="video"></label>` : ''}
+       </div>
+       <small style="color:var(--dim)">${boot.can.video ? `Video up to ${boot.video_max_mb} MB.` : 'For a video, paste a YouTube or Facebook link.'}</small>` : ''}
+       <div class="cf-err" hidden></div>`,
+      `<button type="button" class="cf-btn pri" data-go>${edit ? 'Save' : share ? 'Share' : 'Post'}</button>`);
+    const ta = o.querySelector('textarea'), err = o.querySelector('.cf-err'), prev = o.querySelector('.cf-prev'), go = o.querySelector('[data-go]');
+    const say = m => { err.textContent = m || ''; err.hidden = !m; };
+    function draw() {
+      prev.innerHTML = files.map((f, i) => `<div>${f.kind === 'video' ? `<video src="${f.url}" muted></video>` : `<img src="${f.url}" alt="">`}<button type="button" data-rm="${i}" aria-label="Remove">${icon('x', 16)}</button></div>`).join('');
+    }
+    o.addEventListener('change', e => {
+      const kind = e.target.dataset && e.target.dataset.f;
+      if (!kind) return;
+      say('');
+      for (const file of e.target.files) {
+        if (kind === 'video') {
+          if (file.size > boot.video_max_mb * 1048576) { say(`The video must be under ${boot.video_max_mb} MB.`); continue; }
+          const at = files.findIndex(f => f.kind === 'video');
+          if (at >= 0) files.splice(at, 1);
+        } else if (files.filter(f => f.kind === 'photo').length >= boot.max_photos) { say(`A post can have up to ${boot.max_photos} photos.`); break; }
+        files.push({ kind, file, url: URL.createObjectURL(file) });
+      }
+      e.target.value = '';
+      draw();
+    });
+    o.addEventListener('click', async e => {
+      const rm = e.target.closest('[data-rm]');
+      if (rm) { files.splice(+rm.dataset.rm, 1); draw(); return; }
+      if (!e.target.closest('[data-go]') || go.disabled) return;
+      say('');
+      if (!ta.value.trim() && !files.length && !share && !edit) { say('Write something or add a photo first.'); return; }
+      go.disabled = true;
+      try {
+        let r;
+        if (edit) r = await call('edit', { id: edit.id, body: ta.value });
+        else {
+          const photos = []; let video = null;
+          for (let i = 0; i < files.length; i++) {
+            const f = files[i];
+            go.textContent = `Uploading ${i + 1} of ${files.length}…`;
+            if (!f.path) f.path = await upload(f.kind, f.kind === 'photo' ? await shrink(f.file, 1600) : f.file);
+            if (f.kind === 'video') video = f.path; else photos.push(f.path);
+          }
+          go.textContent = 'Posting…';
+          r = await call('create', { body: ta.value, photos, video_path: video, share_of: share ? share.id : null });
+        }
+        o.remove();
+        toast(r.post.status === 'pending' ? 'Sent. It will appear after it is approved.' : edit ? 'Saved.' : 'Posted.');
+        go_(r.post.status === 'pending' ? 'user' : view === 'saved' || view === 'controls' ? 'feed' : view, r.post.status === 'pending' ? null : viewArg);
+      } catch (x) {
+        say(x.message);
+        go.disabled = false; go.textContent = edit ? 'Save' : share ? 'Share' : 'Post';
+      }
+    });
+    if (!phone) ta.focus();
+  }
+
+  // ── posts ──────────────────────────────────────────────────────────────
+  function mediaHtml(p) {
+    let h = '';
+    const n = p.photos.length;
+    if (n) h += `<div class="cf-grid n${Math.min(n, 4)}">${p.photos.slice(0, 4).map((x, i) => `<button type="button" data-photo="${esc(x.url)}" aria-label="Open photo"><img src="${esc(x.url)}" alt="" loading="lazy">${i === 3 && n > 4 ? `<span class="more">+${n - 4}</span>` : ''}</button>`).join('')}</div>`;
+    if (p.video) h += `<video class="cf-video" src="${esc(p.video)}" controls preload="metadata" playsinline></video>`;
+    const yt = !n && !p.video ? youtubeId(p.body) : null;
+    if (yt) h += `<button type="button" class="cf-yt" data-yt="${yt}" aria-label="Play video"><img src="https://i.ytimg.com/vi/${yt}/hqdefault.jpg" alt="" loading="lazy"><span></span></button>`;
+    return h;
+  }
+  function headHtml(author, at, extra, menu) {
+    return `<div class="cf-head"><button type="button" data-person="${esc(author.id)}" aria-label="Open profile">${avatar(author, 42)}</button>
+      <div class="cf-who"><button type="button" data-person="${esc(author.id)}"><b>${esc(author.name)}</b></button><small>${esc(author.sub)}<span>·</span>${esc(ago(at))}${extra || ''}</small></div>
+      ${menu ? `<button type="button" class="cf-dots" data-do="menu" aria-label="More options">${icon('more')}</button>` : ''}</div>`;
+  }
+  function countsHtml(p) {
+    const top = Object.entries(p.reactions).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k]) => REACT[k][0]).join('');
+    return `<span>${p.total ? `${top} ${p.total}` : ''}</span><span>${p.comments ? `${p.comments} comment${p.comments === 1 ? '' : 's'}` : ''}</span>`;
+  }
+  function postHtml(p) {
+    posts.set(p.id, p);
+    const extra = (p.edited ? '<span>· Edited</span>' : '') + (p.is_pinned ? `<span>·</span>${icon('pin', 13)}` : '') + (p.is_public ? `<span>·</span>${icon('globe', 13)}` : '');
+    const approved = p.status === 'approved';
+    const mine = p.mine ? REACT[p.mine] : null;
+    let inner = '';
+    if (p.share) inner = p.share.gone
+      ? '<div class="cf-shared"><div class="cf-note" style="padding-top:0">The shared post is no longer available.</div></div>'
+      : `<div class="cf-shared">${headHtml(p.share.author, p.share.at)}<div class="cf-body">${linkify(p.share.body)}</div>${mediaHtml(p.share)}</div>`;
+    return `<article class="cf-card cf-post" data-id="${p.id}">
+      ${headHtml(p.author, p.at, extra, true)}
+      ${p.body ? `<div class="cf-body${p.body.length < 90 && !p.photos.length && !p.video && !p.share ? ' big' : ''}">${linkify(p.body)}</div>` : '<div style="height:10px"></div>'}
+      ${mediaHtml(p)}${inner}
+      ${p.status === 'pending' ? `<div class="cf-status" style="margin-top:10px">${p.can.review ? 'This post is waiting for your approval.' : 'Waiting for approval. Only you and the approvers can see it.'}</div>` : ''}
+      ${p.status === 'rejected' ? `<div class="cf-status no" style="margin-top:10px">Not approved${p.reject_reason ? ': ' + esc(p.reject_reason) : '.'}</div>` : ''}
+      ${p.can.review ? `<div class="cf-review"><button type="button" class="cf-btn pri" data-do="approve">Approve</button>${p.status === 'pending' ? '<button type="button" class="cf-btn" data-do="reject">Reject</button>' : ''}</div>` : ''}
+      ${approved ? `<div class="cf-counts">${countsHtml(p)}</div>
+      <div class="cf-acts">
+        ${boot.can.react ? `<div class="cf-likewrap"><div class="cf-picker">${Object.entries(REACT).map(([k, v]) => `<button type="button" data-react="${k}" aria-label="${v[1]}" title="${v[1]}">${v[0]}</button>`).join('')}</div>
+          <button type="button" class="cf-act${mine ? ' on' : ''}" data-do="like">${mine ? `<span>${mine[0]}</span>${mine[1]}` : `${icon('thumb')}Like`}</button></div>` : ''}
+        <button type="button" class="cf-act" data-do="comments">${icon('comment')}Comment</button>
+        ${boot.can.share && boot.can.post ? `<button type="button" class="cf-act" data-do="share">${icon('share')}Share</button>` : ''}
+      </div>
+      <div class="cf-comments" hidden></div>` : ''}
+    </article>`;
+  }
+  function redrawPost(id) {
+    const el = root.querySelector(`.cf-post[data-id="${id}"]`), p = posts.get(id);
+    if (!el || !p) return;
+    el.querySelector('.cf-counts').innerHTML = countsHtml(p);
+    const b = el.querySelector('[data-do=like]');
+    if (b) {
+      const m = p.mine ? REACT[p.mine] : null;
+      b.classList.toggle('on', !!m);
+      b.innerHTML = m ? `<span>${m[0]}</span>${m[1]}` : `${icon('thumb')}Like`;
+    }
+  }
+  async function react(id, kind) {
+    const p = posts.get(id);
+    const before = { mine: p.mine, total: p.total, reactions: { ...p.reactions } };
+    const next = p.mine === kind ? null : kind;
+    if (p.mine) { if (!--p.reactions[p.mine]) delete p.reactions[p.mine]; p.total--; }
+    if (next) { p.reactions[next] = (p.reactions[next] || 0) + 1; p.total++; }
+    p.mine = next;
+    redrawPost(id);
+    try { await call('react', { id, kind: next }); } catch (e) { Object.assign(p, before); redrawPost(id); fail(e); }
+  }
+
+  // ── comments ───────────────────────────────────────────────────────────
+  function commentHtml(c) {
+    return `<div class="cf-c${c.parent ? ' re' : ''}" data-c="${c.id}">${avatar(c.author, c.parent ? 28 : 34)}<div style="min-width:0"><div class="b"><b>${esc(c.author.name)}</b>${linkify(c.body)}</div>
+      <div class="m"><span>${esc(ago(c.at))}</span>${boot.can.comment ? `<button type="button" data-do="reply" data-cid="${c.id}" data-name="${esc(c.author.name)}">Reply</button>` : ''}
+      ${c.can_delete ? `<button type="button" data-do="uncomment" data-cid="${c.id}">Delete</button>` : ''}
+      ${c.author.id !== boot.me.id ? `<button type="button" data-do="report-comment" data-cid="${c.id}">Report</button>` : ''}</div></div></div>`;
+  }
+  async function loadComments(card) {
+    const box = card.querySelector('.cf-comments');
+    box.hidden = false;
+    if (!box.innerHTML) box.innerHTML = '<div class="cf-note">Loading…</div>';
+    try {
+      const r = await call('comments', { id: card.dataset.id });
+      const top = r.comments.filter(c => !c.parent);
+      box.innerHTML = top.map(c => commentHtml(c) + r.comments.filter(x => x.parent === c.id).map(commentHtml).join('')).join('')
+        + (boot.can.comment ? `<div class="cf-note" data-replying hidden style="padding:0"></div><div class="cf-cin">${avatar(boot.me, 34)}<textarea rows="1" maxlength="2000" placeholder="Write a comment…"></textarea><button type="button" class="cf-btn pri" data-do="send">Send</button></div>` : '');
+      const p = posts.get(card.dataset.id);
+      p.comments = r.comments.length;
+      redrawPost(p.id);
+    } catch (e) { box.innerHTML = `<div class="cf-err">${esc(e.message)}</div>`; }
+  }
+
+  function reportSheet(id, commentId) {
+    const o = sheet(commentId ? 'Report comment' : 'Report post', `<div>Tell the Admin what is wrong. The person won’t see that it was you.</div><textarea rows="3" maxlength="500" placeholder="What is the problem?"></textarea>`,
+      `<button type="button" class="cf-btn pri" data-go>Send report</button>`);
+    o.querySelector('[data-go]').addEventListener('click', async () => {
+      try { await call('report', { id, comment_id: commentId || null, reason: o.querySelector('textarea').value }); o.remove(); toast('Report sent. Thank you.'); } catch (e) { fail(e); }
+    });
+  }
+  function postMenu(id) {
+    const p = posts.get(id);
+    const items = [];
+    if (p.status === 'approved') items.push([p.saved ? 'Remove from saved' : 'Save post', 'save']);
+    if (p.can.edit) items.push(['Edit post', 'edit']);
+    if (p.can.pin) items.push([p.is_pinned ? 'Unpin from the top' : 'Pin to the top', 'pin']);
+    if (p.can.publish) items.push([p.is_public ? 'Make school-only again' : 'Make public (anyone on the internet)', 'public']);
+    if (p.author.id !== boot.me.id) items.push(['Report post', 'report']);
+    if (p.can.delete) items.push(['Delete post', 'delete', 1]);
+    const o = sheet('Post options', `<div class="cf-menu">${items.map(i => `<button type="button" data-m="${i[1]}" class="${i[2] ? 'bad' : ''}">${esc(i[0])}</button>`).join('')}</div>`);
+    o.querySelector('.cf-mb').style.padding = '0';
+    o.addEventListener('click', async e => {
+      const b = e.target.closest('[data-m]');
+      if (!b) return;
+      o.remove();
+      const m = b.dataset.m;
+      try {
+        if (m === 'edit') return composer(p);
+        if (m === 'report') return reportSheet(id);
+        if (m === 'save') { await call('save', { id, on: !p.saved }); p.saved = !p.saved; toast(p.saved ? 'Saved.' : 'Removed from saved.'); if (view === 'saved') go_('saved'); }
+        if (m === 'pin') { await call('pin', { id, on: !p.is_pinned }); go_(view, viewArg); }
+        if (m === 'public') {
+          if (!p.is_public && !(await ask('Make this post public?', 'Anyone on the internet will be able to see this post, its photos and the name of the person who wrote it.', 'Make public'))) return;
+          await call('make_public', { id, on: !p.is_public }); go_(view, viewArg);
+        }
+        if (m === 'delete') {
+          if (!(await ask('Delete this post?', 'The post, its photos, comments and reactions will be removed. This cannot be undone.', 'Delete', true))) return;
+          await call('remove', { id }); root.querySelector(`.cf-post[data-id="${id}"]`)?.remove(); toast('Deleted.');
+        }
+      } catch (x) { fail(x); }
+    });
+  }
+  function rejectSheet(id) {
+    const o = sheet('Reject this post', `<div>Write a short reason, so the student knows what to change.</div><textarea rows="3" maxlength="500" placeholder="For example: please remove the phone number"></textarea>`,
+      `<button type="button" class="cf-btn bad" data-go>Reject</button>`);
+    o.querySelector('[data-go]').addEventListener('click', async () => {
+      try { await call('review', { id, approve: false, reason: o.querySelector('textarea').value }); o.remove(); reviewed(id, 'Rejected.'); } catch (e) { fail(e); }
+    });
+  }
+  function reviewed(id, msg) {
+    toast(msg);
+    if (view === 'pending') {
+      root.querySelector(`.cf-post[data-id="${id}"]`)?.remove();
+      boot.pending = Math.max(0, boot.pending - 1);
+      root.querySelectorAll('[data-badge=pending]').forEach(b => { b.textContent = boot.pending; b.hidden = !boot.pending; });
+    } else go_(view, viewArg);
+  }
+
+  // ── screens ────────────────────────────────────────────────────────────
+  function tabs() {
+    const t = [['feed', 'home', 'Newsfeed'], ['profile', 'user', 'My profile'], ['saved', 'bookmark', 'Saved']];
+    if (boot.approver) t.push(['pending', 'check', 'Approvals', boot.pending, 'pending']);
+    if (boot.admin) t.push(['controls', 'gear', 'Controls', boot.reports, 'reports']);
+    return t;
+  }
+  const isOn = k => (k === 'profile' ? (view === 'profile' || view === 'user') && (!viewArg || viewArg === boot.me.id) : view === k);
+  function frame() {
+    const badge = t => (t[4] ? `<span class="cf-badge" data-badge="${t[4]}"${t[3] ? '' : ' hidden'}>${t[3] || 0}</span>` : '');
+    if (phone) {
+      root.innerHTML = `<div class="cf-ph"><nav class="cf-tabs">${tabs().map(t => `<button type="button" class="cf-tab${isOn(t[0]) ? ' on' : ''}" data-go="${t[0]}">${icon(t[1], 22)}<span>${t[0] === 'profile' ? 'Profile' : t[2]}</span>${badge(t)}</button>`).join('')}</nav><div class="cf-main"></div></div>`;
+    } else {
+      const wide = root.clientWidth >= 1130;
+      root.innerHTML = `<div class="cf-pc${wide ? '' : ' two'}"><aside class="cf-left">${tabs().map(t => `<button type="button" class="cf-nav${isOn(t[0]) ? ' on' : ''}" data-go="${t[0]}">${t[0] === 'profile' ? avatar(boot.me, 32) : icon(t[1], 24)}<span>${t[0] === 'profile' ? esc(boot.me.name) : t[2]}</span>${badge(t)}</button>`).join('')}</aside>
+        <div class="cf-main"></div>
+        <aside class="cf-right"><div class="cf-card cf-sec"><h3>A good place for all of us</h3><div style="color:var(--dim);font-size:13.5px">Share what makes you proud. Be kind, as you would be in our classroom. If something doesn’t feel right, use Report.</div></div></aside></div>`;
+    }
+    return root.querySelector('.cf-main');
+  }
+  function composeBar() {
+    if (!boot.can.post) return `<div class="cf-card cf-note">${boot.blocked ? 'You can read the newsfeed, but posting is switched off for your account.' : 'Posting is switched off at the moment.'}</div>`;
+    return `<div class="cf-card cf-compose">${avatar(boot.me, 42)}<button type="button" class="t" data-do="compose">What’s on your mind?</button><button type="button" class="p" data-do="compose" aria-label="Add photos">${icon('photo', 26)}</button></div>`;
+  }
+  async function fillList(box, query, emptyText, mySeq) {
+    const holder = document.createElement('div');
+    holder.style.display = 'contents';
+    holder.innerHTML = '<div class="cf-empty">Loading…</div>';
+    box.appendChild(holder);
+    async function page(before) {
+      const r = await call('list', { ...query, before });
+      if (mySeq !== seq) return;
+      if (!before) holder.innerHTML = '';
+      holder.querySelector('.cf-more')?.remove();
+      holder.insertAdjacentHTML('beforeend', r.posts.map(postHtml).join(''));
+      if (!before && !r.posts.length) holder.innerHTML = `<div class="cf-empty">${esc(emptyText)}</div>`;
+      if (r.next) {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'cf-btn cf-more'; b.textContent = 'Show older posts';
+        b.onclick = () => { b.disabled = true; page(r.next).catch(e => { b.disabled = false; fail(e); }); };
+        holder.appendChild(b);
+      }
+    }
+    try { await page(null); } catch (e) { holder.innerHTML = `<div class="cf-empty">${esc(e.message)}</div>`; }
+  }
+
+  async function profileScreen(box, id, mySeq) {
+    box.innerHTML = '<div class="cf-empty">Loading…</div>';
+    let r;
+    try { r = await call('profile', { user_id: id }); } catch (e) { box.innerHTML = `<div class="cf-empty">${esc(e.message)}</div>`; return; }
+    if (mySeq !== seq) return;
+    const p = r.person;
+    box.innerHTML = `<div class="cf-card">
+        <div class="cf-cover"${r.cover ? ` style="background-image:url('${esc(r.cover)}')"` : ''}>${r.mine ? `<label class="cf-btn">${icon('photo', 18)} ${r.cover ? 'Change cover' : 'Add cover'}<input type="file" accept="image/*" hidden data-cover></label>` : ''}</div>
+        <div class="cf-pinfo">${avatar(p, phone ? 108 : 132)}<h2>${esc(p.name)}</h2><p>${esc(p.sub)}</p>${r.bio ? `<p class="bio">${esc(r.bio)}</p>` : ''}
+          ${r.mine ? '<button type="button" class="cf-btn pri" data-edit style="margin-top:6px">Edit profile</button>' : ''}</div>
+        <div class="cf-ptabs"><button type="button" class="on" data-pt="posts">Posts</button><button type="button" data-pt="photos">Photos</button><button type="button" data-pt="about">About</button></div>
+      </div><div class="cf-pbody" style="display:contents"></div>`;
+    const body = box.querySelector('.cf-pbody');
+    const labels = { from: 'From', hobbies: 'Hobbies', favourite: 'Favourite subject', aim: 'Aim in life', achievements: 'Achievements' };
+    function show(tab) {
+      box.querySelectorAll('[data-pt]').forEach(b => b.classList.toggle('on', b.dataset.pt === tab));
+      body.innerHTML = '';
+      if (tab === 'posts') {
+        if (r.mine) body.insertAdjacentHTML('beforeend', composeBar());
+        fillList(body, { scope: 'user', user_id: id }, r.mine ? 'You haven’t posted anything yet.' : 'No posts yet.', mySeq);
+      } else if (tab === 'photos') {
+        body.innerHTML = r.photos.length ? `<div class="cf-card cf-pics">${r.photos.map(u => `<button type="button" data-photo="${esc(u)}" aria-label="Open photo"><img src="${esc(u)}" alt="" loading="lazy"></button>`).join('')}</div>` : '<div class="cf-empty">No photos yet.</div>';
+      } else {
+        const rows = Object.entries(labels).filter(([k]) => r.about[k]).map(([k, l]) => `<div><dt>${l}</dt><dd>${esc(r.about[k])}</dd></div>`).join('');
+        body.innerHTML = `<div class="cf-card cf-about">${rows ? `<dl>${rows}</dl>` : `<div style="color:var(--dim)">${r.mine ? 'Tap Edit profile to tell people about yourself.' : 'Nothing here yet.'}</div>`}</div>`;
+      }
+    }
+    box.querySelectorAll('[data-pt]').forEach(b => b.addEventListener('click', () => show(b.dataset.pt)));
+    const cover = box.querySelector('[data-cover]');
+    if (cover) cover.addEventListener('change', async () => {
+      const f = cover.files[0];
+      if (!f) return;
+      toast('Uploading your cover photo…');
+      try { const path = await upload('photo', await shrink(f, 1600)); await call('profile_save', { cover_path: path }); go_('profile'); } catch (e) { fail(e); }
+    });
+    box.querySelector('[data-edit]')?.addEventListener('click', () => {
+      const o = sheet('Edit profile', `<label><small>A few words about you</small><textarea rows="2" maxlength="300" data-k="bio">${esc(r.bio)}</textarea></label>
+        ${Object.entries(labels).map(([k, l]) => `<label><small>${l}</small><input type="text" maxlength="300" data-k="${k}" value="${esc(r.about[k] || '')}"></label>`).join('')}
+        <small style="color:var(--dim)">Everyone on the newsfeed can read this. Don’t write phone numbers or your address. Your name and photo come from your portal profile.</small>`,
+        '<button type="button" class="cf-btn pri" data-go>Save</button>');
+      o.querySelector('[data-go]').addEventListener('click', async () => {
+        const about = {}; let bio = '';
+        o.querySelectorAll('[data-k]').forEach(i => { if (i.dataset.k === 'bio') bio = i.value; else about[i.dataset.k] = i.value; });
+        try { await call('profile_save', { bio, about }); o.remove(); toast('Profile saved.'); go_(view, viewArg); } catch (e) { fail(e); }
+      });
+    });
+    show('posts');
+  }
+
+  async function controlsScreen(box, mySeq) {
+    box.innerHTML = '<div class="cf-empty">Loading…</div>';
+    let r;
+    try { r = await call('controls'); } catch (e) { box.innerHTML = `<div class="cf-empty">${esc(e.message)}</div>`; return; }
+    if (mySeq !== seq) return;
+    const s = r.settings;
+    const sw = (k, label, hint) => `<button type="button" class="cf-sw" role="switch" aria-checked="${!!s[k]}" data-sw="${k}"><span class="l">${label}${hint ? `<small>${hint}</small>` : ''}</span><span class="k"></span></button>`;
+    const personRow = (p, btn) => `<div class="cf-row">${avatar(p, 36)}<div class="n">${esc(p.name)}<small>${esc(p.sub)}</small></div>${btn}</div>`;
+    box.innerHTML = `
+      <div class="cf-card cf-sec"><h3>Newsfeed</h3>${sw('enabled', 'Open the newsfeed to everyone', 'While this is off, only Admins can see it.')}</div>
+      <div class="cf-card cf-sec"><h3>Posting</h3>${sw('staff_posting', 'Teachers and staff can post')}${sw('student_posting', 'Students can post')}${sw('staff_comments', 'Teachers and staff can comment')}${sw('student_comments', 'Students can comment')}${sw('reactions', 'Likes and reactions')}${sw('sharing', 'Sharing posts')}</div>
+      <div class="cf-card cf-sec"><h3>Approval</h3>${sw('student_approval', 'Student posts wait for approval')}${sw('class_teacher_approves', 'The class teacher can approve', 'For students of their own class and section.')}${sw('staff_approval', 'Teacher and staff posts wait for approval')}
+        <h3 style="margin-top:10px">These roles can approve any post</h3>
+        ${r.roles.map(role => `<button type="button" class="cf-sw" role="switch" aria-checked="${s.approver_roles.includes(role)}" data-role="${esc(role)}"${role === 'Admin' ? ' disabled' : ''}><span class="l">${role === 'Cord' ? 'Coordinator' : esc(role)}${role === 'Admin' ? '<small>Always</small>' : ''}</span><span class="k"></span></button>`).join('')}</div>
+      <div class="cf-card cf-sec"><h3>Video upload</h3>${sw('video_staff', 'All teachers and staff can upload videos')}${sw('video_students', 'All students can upload videos')}
+        <div class="cf-row"><div class="n">Largest video (MB)<small>Videos fill the server quickly.</small></div><input type="number" min="1" max="100" value="${s.video_max_mb}" data-num="video_max_mb" style="width:92px"></div>
+        <h3 style="margin-top:10px">Only these people, when the switches above are off</h3>
+        ${r.video_people.map(p => personRow(p, `<button type="button" class="cf-btn" data-unvideo="${esc(p.id)}">Remove</button>`)).join('')}
+        <input type="search" placeholder="Search a teacher or student to allow…" data-find="video"><div class="cf-hits" data-hits="video"></div></div>
+      <div class="cf-card cf-sec"><h3>Other</h3>${sw('public_posts', 'Admin can make a post public', 'A public post can be seen on the internet without signing in.')}
+        <div class="cf-row"><div class="n">Photos in one post</div><input type="number" min="1" max="12" value="${s.max_photos}" data-num="max_photos" style="width:92px"></div>
+        <div class="cf-row"><div class="n">Posts one person can make in a day</div><input type="number" min="1" max="500" value="${s.posts_per_day}" data-num="posts_per_day" style="width:92px"></div></div>
+      <div class="cf-card cf-sec"><h3>Blocked from posting</h3>
+        ${r.blocks.length ? r.blocks.map(b => personRow(b.person, `<button type="button" class="cf-btn" data-unblock="${esc(b.person.id)}">Unblock</button>`)).join('') : '<div style="color:var(--dim);font-size:13.5px">Nobody is blocked.</div>'}
+        <input type="search" placeholder="Search a teacher or student to block…" data-find="block"><div class="cf-hits" data-hits="block"></div></div>
+      <div class="cf-card cf-sec"><h3>Reports</h3>
+        ${r.reports.length ? r.reports.map(x => `<div class="cf-rep"><div><b>${esc(x.author ? x.author.name : 'Deleted')}</b> <span style="color:var(--dim)">· ${x.comment_id ? 'comment' : 'post'} · reported by ${esc(x.by.name)}, ${esc(ago(x.at))}</span></div>${x.text ? `<div>${esc(x.text)}</div>` : ''}${x.reason ? `<div style="color:var(--dim)">“${esc(x.reason)}”</div>` : ''}
+          <div class="cf-row" style="min-height:0"><button type="button" class="cf-btn bad" data-rdel="${esc(x.id)}" data-post="${esc(x.post_id)}" data-comment="${esc(x.comment_id || '')}">Delete the ${x.comment_id ? 'comment' : 'post'}</button><button type="button" class="cf-btn" data-rok="${esc(x.id)}">It’s fine</button></div></div>`).join('') : '<div style="color:var(--dim);font-size:13.5px">No reports.</div>'}</div>`;
+
+    const save = async (patch, again) => {
+      try { const res = await call('controls_save', { settings: patch }); Object.assign(s, res.settings); toast('Saved.'); if (again) go_('controls'); return true; } catch (e) { fail(e); return false; }
+    };
+    box.onclick = async e => {
+      const b = e.target.closest('button');
+      if (!b || b.disabled) return;
+      try {
+        if (b.dataset.sw) {
+          const k = b.dataset.sw, v = !s[k];
+          if (k === 'enabled' && v && !(await ask('Open the newsfeed?', 'All teachers, staff and students will see the newsfeed in their portal.', 'Open it'))) return;
+          if (await save({ [k]: v })) b.setAttribute('aria-checked', String(!!s[k]));
+        } else if (b.dataset.role) {
+          const role = b.dataset.role;
+          const next = s.approver_roles.includes(role) ? s.approver_roles.filter(x => x !== role) : [...s.approver_roles, role];
+          if (await save({ approver_roles: next })) b.setAttribute('aria-checked', String(s.approver_roles.includes(role)));
+        } else if (b.dataset.unvideo) { await save({ video_people: s.video_people.filter(x => x !== b.dataset.unvideo) }, true); }
+        else if (b.dataset.unblock) { await call('block', { user_id: b.dataset.unblock, on: false }); go_('controls'); }
+        else if (b.dataset.pick) {
+          if (b.dataset.kind === 'video') await save({ video_people: [...s.video_people, b.dataset.pick] }, true);
+          else if (await ask('Block from posting?', 'They will still be able to read the newsfeed, but not post, comment or react. You can unblock them here any time.', 'Block', true)) { await call('block', { user_id: b.dataset.pick, on: true }); go_('controls'); }
+        } else if (b.dataset.rok) { await call('report_close', { id: b.dataset.rok }); boot.reports = Math.max(0, boot.reports - 1); go_('controls'); }
+        else if (b.dataset.rdel) {
+          if (!(await ask('Delete it?', 'This cannot be undone.', 'Delete', true))) return;
+          if (b.dataset.comment) await call('uncomment', { comment_id: b.dataset.comment }); else await call('remove', { id: b.dataset.post });
+          boot.reports = Math.max(0, boot.reports - 1); go_('controls');
+        }
+      } catch (x) { fail(x); }
+    };
+    box.onchange = e => { const k = e.target.dataset && e.target.dataset.num; if (k) save({ [k]: e.target.value }); };
+    let timer = null;
+    box.oninput = e => {
+      const kind = e.target.dataset && e.target.dataset.find;
+      if (!kind) return;
+      clearTimeout(timer);
+      const out = box.querySelector(`[data-hits="${kind}"]`), q = e.target.value.trim();
+      if (q.length < 2) { out.innerHTML = ''; return; }
+      timer = setTimeout(async () => {
+        try {
+          const res = await call('find_people', { q });
+          out.innerHTML = res.people.length ? res.people.map(p => personRow(p, `<button type="button" class="cf-btn" data-pick="${esc(p.id)}" data-kind="${kind}">${kind === 'video' ? 'Allow' : 'Block'}</button>`)).join('') : '<div class="cf-note">Nobody found.</div>';
+        } catch (x) { fail(x); }
+      }, 300);
+    };
+  }
+
+  function go_(next, arg) {
+    view = next; viewArg = arg || null;
+    const mySeq = ++seq;
+    posts.clear();
+    const main = frame();
+    if (view === 'profile' || view === 'user') { profileScreen(main, viewArg || boot.me.id, mySeq); return; }
+    if (view === 'controls') { controlsScreen(main, mySeq); return; }
+    if (view === 'saved') { fillList(main, { scope: 'saved' }, 'Posts you save will appear here.', mySeq); return; }
+    if (view === 'pending') { fillList(main, { scope: 'pending' }, 'Nothing is waiting for approval.', mySeq); return; }
+    if (view === 'one') {
+      main.innerHTML = '<div class="cf-empty">Loading…</div>';
+      call('one', { id: viewArg }).then(r => { if (mySeq === seq) main.innerHTML = postHtml(r.post); }, e => { if (mySeq === seq) main.innerHTML = `<div class="cf-empty">${esc(e.message)}</div>`; });
+      return;
+    }
+    if (boot.admin && !boot.enabled) main.insertAdjacentHTML('beforeend', '<div class="cf-card cf-status" style="margin:0">The newsfeed is closed. Only Admins can see it now. Open it for everyone in Controls.</div>');
+    main.insertAdjacentHTML('beforeend', composeBar() + '<input type="search" class="cf-find" placeholder="Search the newsfeed…" aria-label="Search the newsfeed"><div class="cf-results" style="display:contents"></div>');
+    const results = main.querySelector('.cf-results');
+    fillList(results, { scope: 'all' }, 'No posts yet. Be the first to share something.', mySeq);
+    let timer = null;
+    main.querySelector('.cf-find').addEventListener('input', e => {
+      clearTimeout(timer);
+      const text = e.target.value.trim();
+      timer = setTimeout(() => {
+        if (mySeq !== seq && view !== 'feed') return;
+        const s2 = ++seq;
+        results.innerHTML = '';
+        fillList(results, text ? { scope: 'all', search: text } : { scope: 'all' }, text ? 'No posts found.' : 'No posts yet. Be the first to share something.', s2);
+      }, 350);
+    });
+  }
+
+  function onClick(e) {
+    if (!e.target.closest('.cf-likewrap')) root.querySelectorAll('.cf-likewrap.open').forEach(w => w.classList.remove('open'));
+    const photo = e.target.closest('[data-photo]');
+    if (photo) { lightbox(photo.dataset.photo); return; }
+    const yt = e.target.closest('[data-yt]');
+    if (yt) {
+      const f = document.createElement('iframe');
+      f.className = 'cf-yt'; f.src = `https://www.youtube-nocookie.com/embed/${yt.dataset.yt}?autoplay=1`;
+      f.allow = 'autoplay; encrypted-media; picture-in-picture'; f.allowFullscreen = true; f.title = 'Video';
+      yt.replaceWith(f); return;
+    }
+    const tab = e.target.closest('[data-go]');
+    if (tab && root.contains(tab)) { go_(tab.dataset.go); return; }
+    const person = e.target.closest('[data-person]');
+    if (person) { go_('user', person.dataset.person); return; }
+    const rb = e.target.closest('[data-react]');
+    if (rb) { rb.closest('.cf-likewrap').classList.remove('open'); react(rb.closest('.cf-post').dataset.id, rb.dataset.react); return; }
+    const b = e.target.closest('[data-do]');
+    if (!b) return;
+    const card = b.closest('.cf-post'), id = card && card.dataset.id, act = b.dataset.do;
+    if (act === 'compose') composer();
+    else if (act === 'menu') postMenu(id);
+    else if (act === 'like') {
+      const wrap = b.closest('.cf-likewrap'), p = posts.get(id);
+      if (p.mine) react(id, p.mine);
+      else if (wrap.classList.contains('open')) { wrap.classList.remove('open'); react(id, 'like'); }
+      else wrap.classList.add('open');
+    }
+    else if (act === 'share') composer(null, posts.get(id));
+    else if (act === 'approve') { b.disabled = true; call('review', { id, approve: true }).then(() => reviewed(id, 'Approved. It is on the newsfeed now.'), x => { b.disabled = false; fail(x); }); }
+    else if (act === 'reject') rejectSheet(id);
+    else if (act === 'comments') {
+      const box = card.querySelector('.cf-comments');
+      if (box.hidden) loadComments(card); else box.hidden = true;
+    }
+    else if (act === 'reply') {
+      const box = card.querySelector('.cf-comments'), note = box.querySelector('[data-replying]');
+      box.dataset.parent = b.dataset.cid;
+      note.hidden = false; note.textContent = 'Replying to ' + b.dataset.name;
+      box.querySelector('textarea').focus();
+    }
+    else if (act === 'send') {
+      const box = card.querySelector('.cf-comments'), ta = box.querySelector('textarea');
+      if (!ta.value.trim() || b.disabled) return;
+      b.disabled = true;
+      call('comment', { id, body: ta.value, parent: box.dataset.parent || null })
+        .then(() => { delete box.dataset.parent; loadComments(card); }, x => { b.disabled = false; fail(x); });
+    }
+    else if (act === 'uncomment') {
+      ask('Delete this comment?', 'This cannot be undone.', 'Delete', true).then(yes => {
+        if (yes) call('uncomment', { comment_id: b.dataset.cid }).then(() => loadComments(card), fail);
+      });
+    }
+    else if (act === 'report-comment') reportSheet(id, b.dataset.cid);
+  }
+
+  let mq = null;
+  async function mount(el, options) {
+    opts = options;
+    if (!document.getElementById('cf-style')) {
+      const st = document.createElement('style');
+      st.id = 'cf-style'; st.textContent = CSS;
+      document.head.appendChild(st);
+    }
+    if (root) root.removeEventListener('click', onClick);
+    root = el;
+    root.classList.add('cf');
+    root.addEventListener('click', onClick);
+    if (!mq) {
+      mq = window.matchMedia('(max-width: 900px)');
+      mq.addEventListener('change', () => { phone = mq.matches; if (root && root.isConnected && boot && boot.enabled !== undefined && boot.me) go_(view, viewArg); });
+    }
+    phone = mq.matches;
+    root.innerHTML = '<div class="cf-empty">Loading the newsfeed…</div>';
+    try { boot = await call('boot'); } catch (e) { root.innerHTML = `<div class="cf-empty">${esc(e.message)}</div>`; return; }
+    if (!boot.me) { root.innerHTML = '<div class="cf-empty">The newsfeed is not open yet. It’s coming soon.</div>'; return; }
+    if (options.post) go_('one', options.post); else go_(options.view || 'feed');
+  }
+
+  window.CCPCFeed = { mount };
+})();

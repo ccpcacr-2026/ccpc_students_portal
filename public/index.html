@@ -1563,6 +1563,33 @@
             }
         }
 
+        // Newsfeed: the screens live in js/feed.js, the rules in lib/feed-core.mjs.
+        async function _feedCall(action, payload, retried) {
+            const r = await fetch('/api/feed', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CCPC-Student': window._quizToken || '' },
+                body: JSON.stringify({ action, payload })
+            });
+            if (r.status === 401 && !retried && await _portalSignInAgain()) return _feedCall(action, payload, true);
+            return r.json();
+        }
+        function loadNewsfeed() {
+            const root = document.getElementById('newsfeed-root');
+            if (!root || !window.CCPCFeed) return;
+            const post = window._feedOpenPost || null;
+            window._feedOpenPost = null;
+            window.CCPCFeed.mount(root, { call: _feedCall, post });
+        }
+        // The menu item shows only once the newsfeed is open to students.
+        function _feedNavSync() {
+            const show = on => document.querySelectorAll('[data-tab-id="newsfeed"]').forEach(el => { el.style.display = on ? '' : 'none'; });
+            show(false);
+            setTimeout(() => {
+                show(false);
+                _feedCall('boot').then(r => show(!!(r && r.me)), () => {});
+            }, 0);
+        }
+
         // The quiz API asks for this when its pass has expired.
         window.quizReauth = async function () {
             const s = loggedInStudent;
@@ -3192,6 +3219,9 @@
                     if (id === 'student-forum') {
                         loadStudentForumPosts();
                     }
+                    if (id === 'newsfeed') {
+                        loadNewsfeed();
+                    }
                     if (id === 'student-diary') {
                         loadStudentDiaryEntries();
                     }
@@ -3533,6 +3563,9 @@
             if (n.type === 'diary_entry' || n.type === 'diary_reminder' || n.type === 'diary_case_committee' || n.type === 'diary_reply') {
                 switchTab('student-diary');
                 if (d.diary_entry_id) setTimeout(() => _scrollHighlight('diary-entry-' + d.diary_entry_id), 500);
+            } else if (n.type === 'feed' && d.feed_post_id) {
+                window._feedOpenPost = String(d.feed_post_id);
+                switchTab('newsfeed');
             } else if (n.type === 'forum_post' || n.type === 'forum_mention' || n.type === 'forum_reply') {
                 switchTab('student-forum');
                 if (d.post_id) setTimeout(() => _scrollHighlight('forum-post-' + d.post_id), 500);
@@ -5185,6 +5218,8 @@
                 if(_sbCard) _sbCard.style.display = 'flex';
 
                 addNav('dashboard', 'Dashboard', 'bi-grid-1x2-fill', true);
+                addNav('newsfeed', 'Newsfeed', 'bi-newspaper');
+                _feedNavSync();
                 addNav('quizzes', 'Study Zone', 'bi-controller');
                 addNav('profile', 'Personal Hub', 'bi-person-badge-fill');
                 addNav('schedule', 'Schedule', 'bi-calendar3');
@@ -5305,6 +5340,11 @@
                     <p class="ccpc-page-sub">Published exam results, with your answers checked against the answer key.</p>
                     <div id="my-results-list" class="mt-3"><p class="text-center py-5" style="color:var(--p-ink-dim)">Loading…</p></div>`;
                 if(content) content.appendChild(omrResultsPane);
+
+                const feedPane = document.createElement('div');
+                feedPane.className = 'tab-pane ccpc-page'; feedPane.id = 'newsfeed-content';
+                feedPane.innerHTML = '<div id="newsfeed-root"></div>';
+                if(content) content.appendChild(feedPane);
 
                 // ── Forum (Student section — students can post/reply too now,
                 // scoped to their own class+section or posts they're tagged in) ──
@@ -9029,5 +9069,6 @@
         // Gyany, the help chat: shown only while a student is signed in (the pass is read each time a question is sent)
         GYANY.start({ endpoint: '/api/help-chat', portal: 'students', screen: { page: '[data-page-name]', menu: '#bottom-nav-container .nav-item-btn', menuHidden: true, tabs: '.hub-tab-btn', area: '.content-area' }, auth: function () { return window._quizToken ? { token: window._quizToken } : null; } });
     </script>
+<script src="/js/feed.js?v=1"></script>
 </body>
 </html>

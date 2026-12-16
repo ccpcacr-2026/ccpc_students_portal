@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CCPC News</title>
+<style>
+  body{margin:0;background:#f0f2f5;color:#1c1e21;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  header{background:#fff;border-bottom:1px solid #e4e6eb;padding:14px 16px;display:flex;align-items:center;gap:10px}
+  header img{width:40px;height:40px;object-fit:contain} header b{font-size:18px}
+  main{max-width:600px;margin:0 auto;padding:16px 12px 60px;display:flex;flex-direction:column;gap:14px}
+  article{background:#fff;border-radius:12px;box-shadow:0 1px 2px rgba(0,0,0,.1);overflow:hidden}
+  .h{display:flex;gap:10px;align-items:center;padding:12px}
+  .av{width:42px;height:42px;border-radius:50%;background:#f0f2f5 center/cover;flex:none}
+  .h b{display:block;font-weight:600}.h small{color:#65676b}
+  .t{padding:0 12px 12px;white-space:pre-wrap;overflow-wrap:anywhere}
+  article img.p,article video{display:block;width:100%;margin-top:3px}
+  .e{text-align:center;color:#65676b;padding:50px 16px}
+</style>
+</head>
+<body>
+<header><img src="/logo.jpg" alt=""><b>CCPC News</b></header>
+<main id="list"><div class="e">Loading…</div></main>
+<script>
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+fetch('/api/feed-public').then(r => r.json()).then(({ posts }) => {
+  const list = document.getElementById('list');
+  list.textContent = '';
+  if (!posts.length) { list.appendChild(el('div', 'e', 'There is no public news yet.')); return; }
+  for (const p of posts) {
+    const a = el('article'), h = el('div', 'h'), av = el('div', 'av'), w = el('div');
+    if (p.photo && /^https:/.test(p.photo)) av.style.backgroundImage = 'url("' + p.photo.replace(/["\\\n]/g, '') + '")';
+    w.append(el('b', '', p.name), el('small', '', [p.sub, new Date(p.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })].filter(Boolean).join(' · ')));
+    h.append(av, w); a.append(h);
+    if (p.body) a.append(el('div', 't', p.body));
+    for (const u of p.photos) { const i = el('img', 'p'); i.src = u; i.alt = ''; i.loading = 'lazy'; a.append(i); }
+    if (p.video) { const v = el('video'); v.src = p.video; v.controls = true; v.preload = 'metadata'; a.append(v); }
+    list.appendChild(a);
+  }
+}).catch(() => { document.getElementById('list').textContent = 'Could not load the news. Please try again.'; });
+</script>
+</body>
+</html>
