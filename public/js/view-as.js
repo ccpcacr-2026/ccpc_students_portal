@@ -30,6 +30,7 @@
 
   const realFetch = window.fetch.bind(window);
   let state = null;   // { mode, log, name, id, refresh }
+  let bannerTimer = 0;
   const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const persist = () => { try { sessionStorage.setItem(KEY, JSON.stringify({ refresh: state.refresh, mode: state.mode, log: state.log, name: state.name })); } catch (_) { /* ignore */ } };
 
@@ -109,6 +110,8 @@
     if (what === 'exit') {
       try { await exchange(state.refresh, 'viewas_end'); } catch (_) { /* the log is closed on a best effort basis */ }
       try { sessionStorage.removeItem(KEY); } catch (_) { /* ignore */ }
+      clearInterval(bannerTimer);
+      state = null;   // stop the banner and the guard: the session is over
       document.body.innerHTML = '<div style="font:700 15px system-ui,sans-serif;padding:40px;text-align:center;color:#334155">Session ended. You can close this tab.</div>';
       try { window.close(); } catch (_) { /* may not be allowed */ }
       return;
@@ -143,7 +146,8 @@
       state = { mode, log: reply.log, refresh: reply.refresh, name: (reply.data && reply.data.student_name) || '', id: (reply.data && reply.data.student_id) || '' };
       persist();
       drawBanner();
-      setInterval(drawBanner, 3000);
+      clearInterval(bannerTimer);
+      bannerTimer = setInterval(drawBanner, 3000);
     },
   };
 })();
