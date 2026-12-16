@@ -522,7 +522,9 @@
         @media (max-width: 767px) { #profile-tabs { padding: 0; } #profile-tabs button { flex: 1; padding: 0 4px; font-size: 13.5px; } }
         html.ccpc-dark #profile-tabs { background: #1b1e23; border-color: #2d3239; }
         html.ccpc-dark #profile-tabs button.on { color: #e6e8eb; }
-        #profile-content.pf-social > :not(#profile-tabs):not(#profile-feed) { display: none !important; }
+        #profile-cover { height: 150px; background-color: #1c2c5b; border-radius: 10px; margin-bottom: 12px; }
+        @media (max-width: 767px) { #profile-cover { height: 116px; } }
+        #profile-content.pf-social > :not(#profile-cover):not(#profile-tabs):not(#profile-feed) { display: none !important; }
         /* ── Unfilled Red Dot ────────────────────────── */
         .nav-item-btn { position: relative; }
         .nav-unfilled-dot {
@@ -1670,7 +1672,7 @@
             const pane = document.getElementById('profile-content');
             let bar = document.getElementById('profile-tabs');
             if (!window._feedOn || !pane || !window.CCPCFeed) {
-                if (bar) { bar.remove(); document.getElementById('profile-feed')?.remove(); if (pane) pane.classList.remove('pf-social'); }
+                if (bar) { bar.remove(); document.getElementById('profile-feed')?.remove(); document.getElementById('profile-cover')?.remove(); if (pane) pane.classList.remove('pf-social'); }
                 return;
             }
             if (bar && pane.contains(bar)) return;
@@ -1682,6 +1684,11 @@
             bar.innerHTML = [['details', 'Details'], ['posts', 'Posts'], ['photos', 'Photos'], ['about', 'About']].map(t => `<button type="button" role="tab" data-t="${t[0]}" class="${t[0] === 'details' ? 'on' : ''}" aria-selected="${t[0] === 'details'}">${t[1]}</button>`).join('');
             bar.addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (b && b.dataset.t !== _profileTab) _profileTabShow(b.dataset.t); });
             pane.insertBefore(bar, pane.firstChild);
+            document.getElementById('profile-cover')?.remove();
+            const cover = document.createElement('div');
+            cover.id = 'profile-cover';
+            pane.insertBefore(cover, bar);
+            if (CCPCFeed.cover) CCPCFeed.cover(cover, _feedCall);
         }
         function _feedDetailsBar() {
             const pane = document.getElementById('profile-content');

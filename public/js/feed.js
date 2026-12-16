@@ -130,6 +130,7 @@ html.ccpc-dark .cf-sp button.on{background:rgba(59,130,246,.22);color:#93c5fd}
 .cf-sp i{min-width:19px;height:19px;padding:0 5px;border-radius:99px;background:#e41e3f;color:#fff;font-style:normal;font-size:11px;font-weight:700;line-height:19px;text-align:center}
 .cf-sp i[hidden]{display:none}
 .cf-spaces small{display:block;text-align:center;font-size:12px;color:var(--dim,#65676b)}
+.cf-coverbtn{position:absolute;right:10px;top:10px;z-index:2;display:flex;align-items:center;gap:7px;min-height:38px;padding:0 12px;border-radius:8px;background:rgba(255,255,255,.94);color:#17191c;font:600 13px system-ui,sans-serif;cursor:pointer;margin:0}
 .cf.cf-bare{background:none;min-height:0;border-radius:0}
 .cf-emb .cf-main{max-width:640px;margin:0 auto;padding:4px 0 90px}
 .cf-emb .cf-card{margin:0}
@@ -1024,6 +1025,33 @@ html.ccpc-dark .cf-sp button.on{background:none;color:#e6e8eb}
     if (!boot.me) { root.innerHTML = '<div class="cf-empty">The newsfeed is not open yet. It’s coming soon.</div>'; return; }
     if (options.post) go_('one', options.post); else go_(options.view || 'feed', options.arg);
   }
+  // The cover photo on the portal's own profile page, with a button to add or change it.
+  function cover(el, callFn) {
+    addStyle();
+    opts = { ...(opts || {}), call: callFn };
+    const b = document.createElement('label');
+    b.className = 'cf-coverbtn';
+    b.innerHTML = `${icon('photo', 17)}<span>Add cover</span><input type="file" accept="image/*" hidden>`;
+    el.style.position = 'relative';
+    el.appendChild(b);
+    const paint = url => {
+      if (url) { el.style.backgroundImage = `url("${String(url).replace(/"/g, '%22')}")`; el.style.backgroundSize = 'cover'; el.style.backgroundPosition = 'center'; }
+      b.querySelector('span').textContent = url ? 'Change cover' : 'Add cover';
+    };
+    call('profile').then(r => paint(r.cover), () => b.remove());
+    b.querySelector('input').addEventListener('change', async e => {
+      const f = e.target.files[0];
+      e.target.value = '';
+      if (!f) return;
+      toast('Uploading your cover photo…');
+      try {
+        const path = await upload('photo', await shrink(f, 1600));
+        await call('profile_save', { cover_path: path });
+        paint((await call('profile')).cover);
+        toast('Cover photo saved.');
+      } catch (x) { fail(x); }
+    });
+  }
   // Posts, Photos or About, drawn inside the portal's own profile page.
   // cfg: { call, tab: () => 'posts'|'photos'|'about', open: (view, arg) => void }
   function embed(el, cfg) {
@@ -1031,5 +1059,5 @@ html.ccpc-dark .cf-sp button.on{background:none;color:#e6e8eb}
     return mount(el, { call: cfg.call, embed: cfg, view: 'profile' });
   }
 
-  window.CCPCFeed = { mount, embed, switcher, watch, unwatch, spaces, setSpaceCounts };
+  window.CCPCFeed = { mount, embed, cover, switcher, watch, unwatch, spaces, setSpaceCounts };
 })();
