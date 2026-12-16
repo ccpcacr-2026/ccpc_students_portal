@@ -1089,7 +1089,8 @@ export async function POST(req) {
     if (student_id) {
       const rows = await sb(`club_memberships?student_id=eq.${encodeURIComponent(student_id)}&select=club_id,branch_id`);
       const mine = Array.isArray(rows) && rows[0];
-      if (mine && String(mine.club_id) === String(club_id)) branchId = mine.branch_id;
+      if (!mine || String(mine.club_id) !== String(club_id)) return NextResponse.json({ result: 'success', notices: [] });
+      branchId = mine.branch_id;
     }
     const scope = branchId ? `&or=(branch_id.is.null,branch_id.eq.${encodeURIComponent(branchId)})` : '&branch_id=is.null';
     const notices = await sb(

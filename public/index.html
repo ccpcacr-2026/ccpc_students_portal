@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
-    <script src="/js/view-as.js?v=1"></script>
+    <script src="/js/view-as.js?v=2"></script>
     <script src="/js/dark-mode.js?v=1"></script>
     <script src="/js/mobile-fit.js?v=1"></script>
     <!-- This page is light-themed only — without this, some Android Chrome
@@ -3695,6 +3695,9 @@
                 if (d.diary_entry_id) setTimeout(() => _scrollHighlight('diary-entry-' + d.diary_entry_id), 500);
             } else if (n.type === 'feed' && d.feed_post_id) {
                 window._feedOpenPost = String(d.feed_post_id);
+                switchTab('newsfeed');
+            } else if (n.type === 'club_notice' && d.club_tab) {
+                window._feedOpenView = 'club';
                 switchTab('newsfeed');
             } else if (n.type === 'club_notice' && d.club_notice_id) {
                 window._feedOpenPost = 'club-' + d.club_notice_id;
@@ -9202,6 +9205,6 @@
         // Gyany, the help chat: shown only while a student is signed in (the pass is read each time a question is sent)
         GYANY.start({ endpoint: '/api/help-chat', portal: 'students', screen: { page: '[data-page-name]', menu: '#bottom-nav-container .nav-item-btn', menuHidden: true, tabs: '.hub-tab-btn', area: '.content-area' }, auth: function () { return window._quizToken ? { token: window._quizToken } : null; } });
     </script>
-<script src="/js/feed.js?v=12"></script>
+<script src="/js/feed.js?v=13"></script>
 </body>
 </html>

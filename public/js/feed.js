@@ -73,6 +73,7 @@
 .cf-tabs{display:flex;background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5;border-radius:12px 12px 0 0}
 .cf-tab{flex:1;min-height:48px;display:flex !important;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px !important;font-weight:600 !important;color:var(--dim) !important;position:relative;border-bottom:3px solid transparent !important}
 .cf-tab.on{color:var(--acc) !important;border-bottom-color:var(--acc) !important}
+.cf-badge[hidden]{display:none}
 .cf-tab .cf-badge{position:absolute;top:3px;left:calc(50% + 5px);min-width:19px;height:19px;font-size:10px}
 .cf-main{display:flex;flex-direction:column;gap:12px;min-width:0}
 .cf-ph .cf-main{gap:8px;padding:8px 0 90px}
@@ -251,6 +252,14 @@
 .cf-post{padding-top:16px}
 .cf-head{gap:11px;padding:0 16px}
 .cf-club{padding-top:0;overflow:hidden}
+.cf-clubform{display:flex;flex-direction:column;gap:9px;padding:12px}
+.cf-clubform p{margin:0;font-size:13px;color:var(--dim)}
+.cf-clubform p b{color:var(--ink);font-weight:600}
+.cf-clubform label{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--dim);margin:0}
+.cf-clubform select{flex:1;min-width:0;min-height:40px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:16px}
+.cf-clubform textarea{width:100%;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:var(--soft);color:var(--ink);font:inherit;font-size:16px;resize:vertical;outline:none}
+.cf-clubform textarea:focus{border-color:var(--acc)}
+.cf-clubform > div{display:flex;justify-content:flex-end}
 .cf-clubtag{display:flex;align-items:center;gap:8px;padding:9px 16px;margin-bottom:12px;border-bottom:1px solid var(--line);background:rgba(28,44,91,.05);font-size:13px;min-width:0}
 .cf-clubtag img{width:24px;height:24px;border-radius:7px;object-fit:cover;flex-shrink:0}
 .cf-clubtag span{min-width:0;overflow-wrap:anywhere}
@@ -483,7 +492,37 @@
       <div class="cf-clubtag">${p.club.badge ? `<img src="${esc(p.club.badge)}" alt="" onerror="this.remove()">` : ''}<span><b>${esc(p.club.name)}</b>${p.club.branch ? ` · ${esc(p.club.branch)}` : ''}</span><em>Club notice</em></div>
       ${headHtml(p.author, p.at)}
       <div class="cf-body">${linkify(p.body)}</div>
+      ${p.waiting ? `<div class="cf-status" style="margin-top:0">${p.waiting.review ? 'This post is waiting for your approval.' : 'Waiting for your club teacher’s approval. Only you and the approvers can see it.'}</div>
+      <div class="cf-review">${p.waiting.review ? `<button type="button" class="cf-btn pri" data-clubok="${esc(p.waiting.id)}">Approve</button><button type="button" class="cf-btn" data-clubno="${esc(p.waiting.id)}">Reject</button>` : `<button type="button" class="cf-btn" data-clubno="${esc(p.waiting.id)}">Withdraw</button>`}</div>` : ''}
     </article>`;
+  }
+  // The box for writing to a club branch. Drawn only for people who may write in one.
+  function clubComposer(main, mySeq) {
+    const slot = document.createElement('div');
+    slot.style.display = 'contents';
+    main.appendChild(slot);
+    call('club_targets').then(r => {
+      if (mySeq !== seq || !r.targets || !r.targets.length) return;
+      const t = r.targets;
+      slot.innerHTML = `<form class="cf-card cf-clubform">
+        ${t.length > 1 ? `<label><span>Post in</span><select>${t.map((x, i) => `<option value="${i}">${esc(x.label)}</option>`).join('')}</select></label>` : `<p>Posting in <b>${esc(t[0].label)}</b></p>`}
+        <textarea rows="2" maxlength="5000" placeholder="Write to your club…" aria-label="Your club post"></textarea>
+        <div><button type="submit" class="cf-btn pri">Post</button></div>
+      </form>`;
+      const f = slot.firstElementChild, btn = f.querySelector('button');
+      f.addEventListener('submit', async e => {
+        e.preventDefault();
+        const body = f.querySelector('textarea').value.trim();
+        if (!body || btn.disabled) return;
+        const to = t[t.length > 1 ? +f.querySelector('select').value : 0];
+        btn.disabled = true;
+        try {
+          const res = await call('club_post', { club_id: to.club_id, branch_id: to.branch_id, body });
+          toast(res.waiting ? 'Sent to your club teacher for approval.' : 'Posted.');
+          go_('club');
+        } catch (x) { btn.disabled = false; fail(x); }
+      });
+    }, () => {});
   }
   function classHtml(p) {
     const n = p.klass.replies;
@@ -911,6 +950,7 @@
     if (view === 'pending') { fillList(main, { scope: 'pending' }, 'Nothing is waiting for approval.', mySeq); return; }
     if (view === 'club') {
       spaceBar(main, 'club');
+      clubComposer(main, mySeq);
       fillList(main, { scope: 'club' }, 'No club notices yet. When your club posts a notice, it will appear here.', mySeq);
       return;
     }
@@ -969,6 +1009,14 @@
     if (person) { if (!openOwn(person.dataset.person)) go_('user', person.dataset.person); return; }
     const rb = e.target.closest('[data-react]');
     if (rb) { rb.closest('.cf-likewrap').classList.remove('open'); react(rb.closest('.cf-post').dataset.id, rb.dataset.react); return; }
+    const verdict = e.target.closest('[data-clubok],[data-clubno]');
+    if (verdict) {
+      if (verdict.disabled) return;
+      verdict.disabled = true;
+      call('club_review', { id: verdict.dataset.clubok || verdict.dataset.clubno, approve: !!verdict.dataset.clubok })
+        .then(() => go_('club'), x => { verdict.disabled = false; fail(x); });
+      return;
+    }
     const classPost = e.target.closest('[data-classpost]');
     if (classPost) { opts.spaces.openPost(classPost.dataset.classpost); return; }
     const b = e.target.closest('[data-do]');
@@ -1024,7 +1072,7 @@
   const SPACES = {
     school: ['home', 'CCPC', 'Everything in one place: CCPC posts, your class and your clubs.'],
     class: ['cap', 'Class', 'Posts for a class, its students and their teachers.'],
-    club: ['flag', 'Club', 'Notices from clubs, seen only by that club.'],
+    club: ['flag', 'Club', 'Posts for your club branch. Only that branch and its teachers can see them.'],
     staff: ['users', 'Staff room', 'Only teachers and staff can see these posts.'],
     activity: ['pulse', 'Activity', 'What colleagues have done in the portal lately.'],
   };
