@@ -156,7 +156,7 @@
     box.innerHTML = `
       <p class="sz-small sz-by">Reading and watching here earns XP for the time you really spend.</p>
       ${paths.length ? `<h3 class="sz-h">🧭 Learning paths</h3>${paths.map(pathRow).join('')}` : ''}
-      ${material || (paths.length ? '' : '<div class="sz-card sz-center">No material for your class yet.<br>You can share a PDF or a YouTube video from ✍️ Create.</div>')}
+      ${material || (paths.length ? '' : '<div class="sz-card sz-center">No material for your class yet.<br>You can share a PDF or a video link from ✍️ Create.</div>')}
       ${shelf}`;
   }
 
@@ -174,10 +174,11 @@
     closeViewer();
     // touched 0: a PDF's clock waits for the student's first scroll, tap or page turn
     open = { ...thing, page: 1, zoom: 1, next: 0, running: false, busy: false, touched: 0, since: Date.now(), asking: false };
+    if (open.kind === 'video' && open.vid === 'link') open.kind = 'link';
     box.innerHTML = `
       <div class="sz-deckbar"><button type="button" class="sz-link" ${thing.path ? 'data-lib-path>← Steps' : 'data-lib-reload>← Library'}</button></div>
       <p class="sz-viewtitle">${esc(open.title)}</p>
-      <div class="sz-clock" role="status" data-clock>Time counts while you ${open.kind === 'pdf' || open.kind === 'book' ? 'read' : 'watch'}.</div>
+      <div class="sz-clock" role="status" data-clock>${open.kind === 'link' ? 'This video is on another website, so study time is not counted.' : `Time counts while you ${open.kind === 'pdf' || open.kind === 'book' ? 'read' : 'watch'}.`}</div>
       <div class="sz-stage" data-stage>${spin}</div>
       ${thing.path ? '<div class="sz-step" role="status" data-step-panel></div>' : ''}
       <div class="sz-still" data-still hidden><b></b><button type="button" class="sz-btn" data-still-ok>Yes, I am here</button></div>`;
@@ -185,11 +186,35 @@
     box.scrollIntoView({ block: 'start' });
     const mine = open;
     const stage = box.querySelector('[data-stage]');
-    const start = { pdf: startPdf, video: startVideo, youtube: startYouTube, book: startBook }[open.kind];
+    const start = { pdf: startPdf, video: startVideo, youtube: startYouTube, link: startLink, book: startBook }[open.kind];
     start(mine, stage).catch(err => {
       if (mine === open) stage.innerHTML = `<div class="sz-card sz-center">${esc(err.message || 'Could not open it.')}</div>`;
     });
     mine.ticker = setInterval(tick, 1000 / speed());
+  }
+
+  // A video on another website: shown here when that site allows it, and always with a button to open it there.
+  function embedOf(address) {
+    let u;
+    try { u = new URL(address); } catch (_) { return null; }
+    const host = u.hostname.toLowerCase().replace(/^(www|m|web)\./, '');
+    let m;
+    if (host === 'drive.google.com' && (m = /^\/file\/d\/([\w-]{10,})/.exec(u.pathname))) return { frame: `https://drive.google.com/file/d/${m[1]}/preview` };
+    if ((host === 'vimeo.com' || host === 'player.vimeo.com') && (m = /\/(\d{6,12})(?:\/([a-f0-9]{8,16}))?\/?$/.exec(u.pathname))) return { frame: `https://player.vimeo.com/video/${m[1]}${m[2] ? `?h=${m[2]}` : ''}` };
+    if (host === 'fb.watch' || (host === 'facebook.com' && /\/(videos?|watch|reel|share\/[vr])(\/|$)/.test(u.pathname))) return { frame: `https://www.facebook.com/plugins/video.php?show_text=false&href=${encodeURIComponent(u.href)}` };
+    if (/\.(mp4|webm|m4v|ogv)$/i.test(u.pathname)) return { file: u.href };
+    return null;
+  }
+
+  async function startLink(thing, stage) {
+    const address = safeUrl(thing.url);
+    if (!address) throw new Error('This link cannot be opened.');
+    const show = embedOf(address);
+    stage.innerHTML = `${!show ? '' : show.file
+      ? `<video class="sz-video" src="${esc(show.file)}" controls playsinline></video>`
+      : `<iframe class="sz-frame" src="${esc(show.frame)}" title="${esc(thing.title)}" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen></iframe>`}
+      <a class="sz-btn wide" style="display:flex;align-items:center;justify-content:center;text-decoration:none;margin-top:10px" href="${esc(address)}" target="_blank" rel="noopener noreferrer">▶ Open the video${show ? ' in a new tab' : ''}</a>`;
+    thing.ready = true;
   }
 
   async function startBook(thing, stage) {
@@ -281,6 +306,7 @@
   function eligible(thing) {
     if (!thing.ready || thing.asking || !onScreen()) return false;
     if (thing.kind === 'pdf') return Date.now() - thing.touched < IDLE_MS / speed();
+    if (thing.kind === 'link') return false;   // nothing to time on another website
     if (thing.kind === 'book') return true;
     return !!thing.playing();
   }

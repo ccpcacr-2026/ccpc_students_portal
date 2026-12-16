@@ -333,6 +333,18 @@ async function waitingMaterials(studentId) {
   return sb(`materials?owner_type=eq.student&owner_id=eq.${enc(studentId)}&status=eq.pending&select=id`);
 }
 
+// Any https address can be a video link (Drive, Facebook, Vimeo and so on). It opens from that website,
+// and is stored as kind 'video' with vid 'link'; the screens show it as kind 'link'.
+function videoLink(input) {
+  let raw = String(input ?? '').trim();
+  if (!raw || raw.length > 1000 || /\s/.test(raw)) return null;
+  if (!/^[a-z][a-z0-9+.-]*:/i.test(raw)) raw = `https://${raw}`;
+  let url;
+  try { url = new URL(raw); } catch { return null; }
+  if (url.protocol !== 'https:' || url.username || url.password || !/\.[a-z]{2,}$/i.test(url.hostname)) return null;
+  return url.href;
+}
+
 const materialView = r => ({
   id: r.id, class_name: r.class_name, subject: r.subject, chapter: r.chapter, topic: r.topic, title: r.title,
   kind: r.kind, url: r.url, vid: r.vid, status: r.status, note: r.note, teacher_name: r.teacher_name,
@@ -622,7 +634,7 @@ const actions = {
       const id = /^m:(\d{1,12})$/.exec(item)?.[1];
       if (!id) throw new Refusal('Unknown study item.');
       const me = await profileOf(student);
-      const [material] = await sb(`materials?id=eq.${id}&status=eq.approved&class_name=eq.${enc(me.class || '')}&select=kind,session`);
+      const [material] = await sb(`materials?id=eq.${id}&status=eq.approved&class_name=eq.${enc(me.class || '')}&select=kind,vid,session`);
       if (!material || !forSession(material, me)) throw new Refusal('This material is no longer in your library.');
       const holding = await pathsHolding(student, me, Number(id));
       if (holding.length) {
@@ -630,6 +642,7 @@ const actions = {
         if (!reachable.length) throw new Refusal('Finish the earlier steps first.');
         step = { me, id: Number(id), path: (reachable.find(p => p.id === Number(payload.path)) || reachable[0]).id };
       }
+      if (material.vid === 'link') throw new Refusal('Study time is not counted for a video on another website.');
       if (material.kind === 'pdf') {
         part = `p${Math.min(5000, Math.max(1, Math.floor(Number(payload.page) || 1)))}`;
         max = PAGE_MAX_SEC;
@@ -693,8 +706,9 @@ const actions = {
       source = { kind: 'pdf', url: file };
     } else {
       const video = parseMediaUrl(String(payload.link || ''));
-      if (video?.type !== 'youtube') throw new Refusal('Paste a YouTube video link, or upload a PDF.');
-      source = { kind: 'youtube', url: video.url, vid: video.vid };
+      const other = video?.type === 'youtube' ? null : videoLink(payload.link);
+      if (video?.type !== 'youtube' && !other) throw new Refusal('That link does not look right. Paste the full address of the video (it starts with https://), or upload a PDF.');
+      source = other ? { kind: 'video', url: other, vid: 'link' } : { kind: 'youtube', url: video.url, vid: video.vid };
     }
     const [saved] = await sb('materials', {
       method: 'POST',

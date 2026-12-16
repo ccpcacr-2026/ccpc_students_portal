@@ -414,7 +414,7 @@
         <div class="sz-card">
           <label>Title<input name="title" maxlength="160" autocomplete="off"></label>
           <label>PDF file (up to 20 MB). Save slides as PDF first.<input name="file" type="file" accept="application/pdf,.pdf"></label>
-          <label>or a YouTube link<input name="link" type="url" placeholder="https://youtu.be/…" autocomplete="off"></label>
+          <label>or a video link (YouTube, Google Drive, Facebook, Vimeo…)<input name="link" type="url" placeholder="https://…" autocomplete="off"></label>
           <p class="sz-small">Only share work you are allowed to share.</p>
         </div>
         <p class="sz-error" role="alert" data-error></p>
@@ -433,7 +433,7 @@
       const missing = ['subject', 'chapter', 'topic'].some(n => !payload[n].trim()) ? 'Choose the class, subject, chapter and topic.'
         : !payload.teacher_id ? 'Choose the teacher who will check it.'
           : !payload.title.trim() ? 'Give it a title.'
-            : !file && !payload.link.trim() ? 'Choose a PDF or paste a YouTube link.' : '';
+            : !file && !payload.link.trim() ? 'Choose a PDF or paste a video link.' : '';
       if (missing) { error.textContent = missing; return; }   // before uploading anything
       button.disabled = true;
       button.textContent = 'Sending…';
