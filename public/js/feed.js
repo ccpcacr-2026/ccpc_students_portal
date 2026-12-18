@@ -114,6 +114,8 @@
 .cf-review .cf-btn{flex:1}
 .cf-eye{display:inline-flex;align-items:center;gap:6px;border:0;background:none;padding:6px 8px;border-radius:8px;color:inherit;font:inherit;font-weight:600;cursor:pointer}
 .cf-eye:hover{background:rgba(120,130,150,.12)}
+span.cf-eye{cursor:default}
+span.cf-eye:hover{background:none}
 .cf-vchips{display:flex;gap:6px;margin-bottom:10px}
 .cf-vchips button{flex:1;min-height:38px;border-radius:99px;border:1px solid rgba(120,130,150,.25);background:none;color:inherit;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
 .cf-vchips button.on{background:#1d4ed8;border-color:#1d4ed8;color:#fff}
@@ -304,7 +306,7 @@
 .cf.cf-switch{border-radius:10px;padding:3px}
 .cf-switch button{border-radius:7px !important;font-weight:500 !important}
 .cf-ph .cf-main{gap:10px;padding:10px 0 96px}
-.cf-ph .cf-card{border-radius:10px;margin:0 8px}
+.cf-ph .cf-card{border-radius:0;margin:0;border-left:0;border-right:0}
 .cf-ph .cf-cover{border-radius:10px 10px 0 0;margin:0 8px}
 .cf-ph input[type=search].cf-find{width:calc(100% - 16px) !important;margin:0 8px}
 .cf-ph .cf-spaces{padding:0 8px !important}
@@ -484,7 +486,8 @@
   }
   function countsHtml(p) {
     const top = Object.entries(p.reactions).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k]) => REACT[k][0]).join('');
-    const eye = p.views == null ? '' : `<button type="button" class="cf-eye" data-do="viewers">${icon('eye', 17)}Seen by ${p.views}</button>`;
+    // everyone sees the count of their own posts; only an Admin can open the list of names
+    const eye = p.views == null ? '' : boot.admin ? `<button type="button" class="cf-eye" data-do="viewers">${icon('eye', 17)}Seen by ${p.views}</button>` : `<span class="cf-eye">${icon('eye', 17)}Seen by ${p.views}</span>`;
     return `<span>${p.total ? `${top} ${p.total}` : ''}</span>${eye}<span>${p.comments ? `${p.comments} comment${p.comments === 1 ? '' : 's'}` : ''}</span>`;
   }
   function noticeHtml(p) {
@@ -600,7 +603,7 @@
       const r = await call('comments', { id: card.dataset.id });
       const top = r.comments.filter(c => !c.parent);
       box.innerHTML = top.map(c => commentHtml(c) + r.comments.filter(x => x.parent === c.id).map(commentHtml).join('')).join('')
-        + (boot.can.comment ? `<div class="cf-note" data-replying hidden style="padding:0"></div><div class="cf-cin">${avatar(boot.me, 34)}<textarea rows="1" maxlength="2000" placeholder="Write a comment…"></textarea><button type="button" class="cf-btn pri" data-do="send">Send</button></div>` : '');
+        + (boot.can.comment ? `<div class="cf-note" data-replying hidden style="padding:0"></div><div class="cf-cin">${avatar(boot.me, 34)}<textarea rows="1" maxlength="2000" enterkeyhint="send" placeholder="Write a comment…"></textarea><button type="button" class="cf-btn pri" data-do="send">Send</button></div>` : '');
       const p = posts.get(card.dataset.id);
       p.comments = r.comments.length;
       redrawPost(p.id);
@@ -966,7 +969,7 @@
     }
     if (boot.admin && !boot.enabled) main.insertAdjacentHTML('beforeend', '<div class="cf-card cf-status" style="margin:0">The newsfeed is closed. Only Admins can see it now. Open it for everyone in Controls.</div>');
     spaceBar(main, 'school');
-    main.insertAdjacentHTML('beforeend', composeBar() + '<input type="search" class="cf-find" placeholder="Search the newsfeed…" aria-label="Search the newsfeed"><div class="cf-results" style="display:contents"></div>');
+    main.insertAdjacentHTML('beforeend', composeBar() + '<input type="search" class="cf-find" placeholder="Search the newsfeed…" aria-label="Search the newsfeed" autocomplete="off" name="cf-find-posts" spellcheck="false"><div class="cf-results" style="display:contents"></div>');
     const results = main.querySelector('.cf-results');
     markSeen();
     fillList(results, { scope: 'all' }, 'No posts yet. Be the first to share something.', mySeq);
@@ -1146,19 +1149,40 @@
   }
 
   let mq = null;
+  function onKey(e) {
+    const ta = e.target;
+    if (e.key !== 'Enter' || e.shiftKey || e.isComposing || !ta || ta.tagName !== 'TEXTAREA' || !ta.closest('.cf-cin')) return;
+    e.preventDefault();
+    const send = ta.closest('.cf-cin').querySelector('[data-do=send]');
+    if (send && !send.disabled) send.click();
+  }
+  // On a phone the portal's own padding left a strip of empty space on both sides of the feed. The feed reaches
+  // the screen edges there: it measures that padding and cancels it with negative side margins.
+  function bleed() {
+    if (!root || !root.isConnected) return;
+    root.style.marginLeft = root.style.marginRight = '';
+    if (!phone) return;
+    const r = root.getBoundingClientRect(), vw = document.documentElement.clientWidth;
+    if (r.left > 0 && r.left < 60) root.style.marginLeft = -r.left + 'px';
+    if (vw - r.right > 0 && vw - r.right < 60) root.style.marginRight = -(vw - r.right) + 'px';
+  }
+  window.addEventListener('resize', () => bleed());
   async function mount(el, options) {
     opts = options;
     addStyle();
-    if (root) root.removeEventListener('click', onClick);
+    if (root) { root.removeEventListener('click', onClick); root.removeEventListener('keydown', onKey); }
     root = el;
     root.classList.add('cf');
     root.addEventListener('click', onClick);
+    // Enter sends a comment (Shift+Enter starts a new line); on a phone the keyboard key says "Send"
+    root.addEventListener('keydown', onKey);
     watchViews();
     if (!mq) {
       mq = window.matchMedia('(max-width: 900px)');
-      mq.addEventListener('change', () => { phone = mq.matches; if (root && root.isConnected && boot && boot.enabled !== undefined && boot.me) go_(view, viewArg); });
+      mq.addEventListener('change', () => { phone = mq.matches; bleed(); if (root && root.isConnected && boot && boot.enabled !== undefined && boot.me) go_(view, viewArg); });
     }
     phone = mq.matches;
+    bleed();
     root.innerHTML = '<div class="cf-empty">Loading the newsfeed…</div>';
     try { boot = await call('boot'); } catch (e) { root.innerHTML = `<div class="cf-empty">${esc(e.message)}</div>`; return; }
     if (!boot.me) { root.innerHTML = '<div class="cf-empty">The newsfeed is not open yet. It’s coming soon.</div>'; return; }
