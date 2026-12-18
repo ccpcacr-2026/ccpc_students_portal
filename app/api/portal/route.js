@@ -239,18 +239,26 @@ async function _lessonPlanRows(className, section, from, to, who) {
   const rows = [...out.values()].sort((a, b) => a.date.localeCompare(b.date) || no(a.period) - no(b.period) || a.subject.localeCompare(b.subject));
   return { class_name: classNames[0], rows: rows.slice(0, 3000) };
 }
-// "Library/PS" is one period: Library on days 1-15 of the month, Public Speaking after. Admin, Cord or VP can set
-// another subject for one day (teacher_staff.system_settings key libps_days). Same rule as the teachers portal.
+// A routine cell with two rotating subjects (Library/PS, P.Edu./CE, any pair set in the teachers portal) is one period:
+// the first subject on days 1-15 of the month, the second from the 16th. Admin, Cord or VP can set a subject for a day or a
+// range of days. Setting row: teacher_staff.system_settings key rotating_subjects. Same rule as the teachers portal.
+const _ROT_DEFAULT = { pairs: [{ first: ['Library', 'Lib'], second: ['PS', 'Public Speaking'] }, { first: ['P.Edu.', 'Physical Education'], second: ['CE'] }], days: [] };
 async function _libPsOnly(parts, date) {
-  const isLib = p => /^(lib|library)\.?$/i.test(p), isPs = p => /^(ps|p\.?\s?s\.?|public\s*speaking)$/i.test(p);
-  const lib = parts.find(isLib), ps = parts.find(isPs);
-  if (parts.length !== 2 || !lib || !ps) return parts;
-  let set = '';
+  if (parts.length !== 2) return parts;
+  const nk = v => String(v == null ? '' : v).toLowerCase().replace(/[^a-z0-9]+/g, '');
+  let cfg = _ROT_DEFAULT;
   try {
-    const rows = await sb('system_settings?key=eq.libps_days&select=value', 'GET', null, _TH);
-    set = String((Array.isArray(rows) && rows[0] && rows[0].value && rows[0].value.days && rows[0].value.days[date]) || '').trim();
-  } catch (e) { /* the normal rule applies */ }
-  return [set || (Number(String(date).slice(8, 10)) <= 15 ? lib : ps)];
+    const rows = await sb('system_settings?key=eq.rotating_subjects&select=value', 'GET', null, _TH);
+    if (Array.isArray(rows) && rows[0] && rows[0].value && Array.isArray(rows[0].value.pairs)) cfg = rows[0].value;
+  } catch (e) { /* the built-in pairs apply */ }
+  const [a, b] = parts.map(nk), has = (list, k) => (list || []).map(nk).includes(k);
+  const pair = (cfg.pairs || []).find(p => (has(p.first, a) && has(p.second, b)) || (has(p.first, b) && has(p.second, a)));
+  if (!pair) return parts;
+  let set = '';
+  for (const d of cfg.days || []) if (d && d.from && date >= String(d.from).slice(0, 10) && date <= String(d.to || d.from).slice(0, 10)) set = String(d.subject || '').trim();
+  if (set) return [parts.find(p => nk(p) === nk(set)) || set];
+  const first = has(pair.first, a) ? parts[0] : parts[1], second = first === parts[0] ? parts[1] : parts[0];
+  return [Number(String(date).slice(8, 10)) <= 15 ? first : second];
 }
 async function _attachLessons(routine, slots, date, who) {
   if (!slots.length) return;
