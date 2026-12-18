@@ -239,6 +239,19 @@ async function _lessonPlanRows(className, section, from, to, who) {
   const rows = [...out.values()].sort((a, b) => a.date.localeCompare(b.date) || no(a.period) - no(b.period) || a.subject.localeCompare(b.subject));
   return { class_name: classNames[0], rows: rows.slice(0, 3000) };
 }
+// "Library/PS" is one period: Library on days 1-15 of the month, Public Speaking after. Admin, Cord or VP can set
+// another subject for one day (teacher_staff.system_settings key libps_days). Same rule as the teachers portal.
+async function _libPsOnly(parts, date) {
+  const isLib = p => /^(lib|library)\.?$/i.test(p), isPs = p => /^(ps|p\.?\s?s\.?|public\s*speaking)$/i.test(p);
+  const lib = parts.find(isLib), ps = parts.find(isPs);
+  if (parts.length !== 2 || !lib || !ps) return parts;
+  let set = '';
+  try {
+    const rows = await sb('system_settings?key=eq.libps_days&select=value', 'GET', null, _TH);
+    set = String((Array.isArray(rows) && rows[0] && rows[0].value && rows[0].value.days && rows[0].value.days[date]) || '').trim();
+  } catch (e) { /* the normal rule applies */ }
+  return [set || (Number(String(date).slice(8, 10)) <= 15 ? lib : ps)];
+}
 async function _attachLessons(routine, slots, date, who) {
   if (!slots.length) return;
   const classNames = [...new Set(slots.map(x => x.class_name))];
@@ -256,7 +269,8 @@ async function _attachLessons(routine, slots, date, who) {
   for (const slot of slots) {
     const pk = ROUTINE_SLOT_PERIOD_KEY[slot.period_label] || slot.period_label;
     if (!routine[pk] || routine[pk].subject !== (slot.subject || '')) continue;
-    const parts = String(slot.subject || '').split('/').map(x => x.trim()).filter(Boolean);
+    let parts = String(slot.subject || '').split('/').map(x => x.trim()).filter(Boolean);
+    parts = await _libPsOnly(parts, date);
     const found = [];
     for (const part of parts.length ? parts : ['']) {
       const mine = items.filter(i => i.period_label === slot.period_label && i.schedule && !i.schedule.hidden && i.schedule.class_name === slot.class_name && _lessonKey(i.schedule.subject_part) === _lessonKey(part));
