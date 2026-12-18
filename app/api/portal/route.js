@@ -3254,8 +3254,10 @@ export async function POST(req) {
     ]);
 
     const events = [];
-    (Array.isArray(manual) ? manual : []).forEach(e => events.push({
-      id: `manual:${e.id}`, title: e.title, description: e.description, date: e.event_date, end_date: e.end_date, type: e.event_type,
+    // The school, college and honours calendars differ: an event tagged with sections only shows to students of those sections.
+    const mySection = /^(Eleven|Twelve)$/i.test(klass || '') ? 'college' : /^BBA/i.test(klass || '') ? 'honours' : 'school';
+    (Array.isArray(manual) ? manual : []).filter(e => !(e.audience && Array.isArray(e.audience.sections)) || e.audience.sections.includes(mySection)).forEach(e => events.push({
+      id: `manual:${e.id}`, title: e.title, description: e.audience && Array.isArray(e.audience.sections) ? null : e.description, date: e.event_date, end_date: e.end_date, type: e.event_type,
     }));
     (Array.isArray(homework) ? homework : []).forEach(e => {
       const a = e.audience || {};
