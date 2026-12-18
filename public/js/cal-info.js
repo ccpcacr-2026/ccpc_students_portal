@@ -1,7 +1,7 @@
 /* Short notes about national and religious days, taken from Wikipedia (CC BY-SA 4.0). */
 window.CCPC_CAL_INFO=[
 {
-"re": "independence day",
+"re": "^independence day",
 "t": "Independence Day (Bangladesh)",
 "x": "Independence Day, officially Independence and National Day, is celebrated on 26 March as a national holiday in Bangladesh. It commemorates the country's declaration of independence from Pakistan in the early hours of 26 March 1971 following Yahya Khan's Operation Searchlight, eventual defeat and the Surrender of Pakistan.",
 "u": "https://en.wikipedia.org/wiki/Independence_Day_(Bangladesh)"
@@ -49,37 +49,37 @@ window.CCPC_CAL_INFO=[
 "u": "https://en.wikipedia.org/wiki/Labour_Day"
 },
 {
-"re": "pahela|bangla new year|baishabi",
+"re": "pahela|bangla new year|bengali new year|baishabi",
 "t": "Pohela Boishakh",
 "x": "Pohela Boishakh is the Bengali New Year celebrated by the Bengali people worldwide and as a holiday on 14 April in Bangladesh and 15 April or 14 April in the Indian states of West Bengal, Tripura, Jharkhand and Assam. It is a festival based on the spring harvest—which marks the first day of the new year in the Bengali calendar.",
 "u": "https://en.wikipedia.org/wiki/Pohela_Boishakh"
 },
 {
-"re": "july (uprising|martyrs)",
+"re": "july (uprising|martyrs)|people uprising",
 "t": "July Uprising",
 "x": "The July Uprising, also known as the July Mass Uprising, Student-People's Uprising, July Revolution, Gen Z Revolution, or Monsoon Revolution was a mass uprising in Bangladesh in 2024.",
 "u": "https://en.wikipedia.org/wiki/July_Uprising"
 },
 {
-"re": "eid-ul-fitr",
+"re": "eid[- ]?ul-?[- ]?fitr",
 "t": "Eid al-Fitr",
 "x": "Eid al-Fitr, or simply Eid is the first of the two main festivals in Islam, the other being Eid al-Adha. The holiday falls on the first day of Shawwal, the tenth month of the Islamic calendar.",
 "u": "https://en.wikipedia.org/wiki/Eid_al-Fitr"
 },
 {
-"re": "eid-ul-(adha|azha)",
+"re": "eid[- ]?(ul|al)-?[- ]?(adha|azha)",
 "t": "Eid al-Adha",
 "x": "Eid al-Adha is the second of the two main festivals in Islam and Druze. It falls on the 10th of Dhu'l-Hijja, the twelfth and final month of the Islamic calendar.",
 "u": "https://en.wikipedia.org/wiki/Eid_al-Adha"
 },
 {
-"re": "miladunnabi",
+"re": "milad-?un[- ]?nabi|miladunnabi",
 "t": "Mawlid",
 "x": "Mawlid is an annual festival commemorating the birthday of the Islamic prophet Muhammad on the date of 12 Rabi I, the third month of the Islamic calendar.",
 "u": "https://en.wikipedia.org/wiki/Mawlid"
 },
 {
-"re": "shab-e-barat",
+"re": "shab[- ]e-?barat",
 "t": "Mid-Sha'ban",
 "x": "Mid-Sha'ban is an Islamic holiday observed by Shia and Sunni Muslims on the eve of 15th of Sha'ban. In Twelver Shia Islam, it is particularly significant as the birthday of Muhammad al-Mahdi, the twelfth Imam, traditionally believed to have been born on 15 Sha'ban 255 AH.",
 "u": "https://en.wikipedia.org/wiki/Mid-Sha'ban"
@@ -91,7 +91,7 @@ window.CCPC_CAL_INFO=[
 "u": "https://en.wikipedia.org/wiki/Isra'_and_Mi'raj"
 },
 {
-"re": "shab-e-qadar",
+"re": "shab[- ]e-?(qadar|qadr)|jumatul bida",
 "t": "Night of Power",
 "x": "Laylat al-Qadr, spelled also \"Laylatul Qadr\", is an Islamic festival in memory of the night when Muslims believe the Quran was first sent down from heaven to the world, the first revelation the Islamic prophet Muhammad received from the angel Gabriel. It belongs to one of the five Kandil Nights.",
 "u": "https://en.wikipedia.org/wiki/Night_of_Power"
@@ -127,13 +127,13 @@ window.CCPC_CAL_INFO=[
 "u": "https://en.wikipedia.org/wiki/Lakshmi_Puja"
 },
 {
-"re": "kali/|shyama puja|shyma puja",
+"re": "kali/|kali puja|shyama puja|shayama puja|shyma puja",
 "t": "Kali Puja",
 "x": "Kali Puja, also known as Shyama Puja or Mahanisha Puja, is a festival originating from the Indian subcontinent, dedicated to the Hindu goddess Kali. It is celebrated on the new moon day of the Hindu calendar month of Ashwayuja or Kartika.",
 "u": "https://en.wikipedia.org/wiki/Kali_Puja"
 },
 {
-"re": "jonmastomy|janmashtomi",
+"re": "jonmastomy|janmasht[ao]m[iy]|janmashtami",
 "t": "Krishna Janmashtami",
 "x": "Krishna Janmashtami, also known as Krishnashtami, Janmashtami, or Gokulashtami, is an annual Hindu festival that celebrates the birth of Krishna, the eighth avatar of Vishnu.",
 "u": "https://en.wikipedia.org/wiki/Krishna_Janmashtami"
@@ -169,7 +169,7 @@ window.CCPC_CAL_INFO=[
 "u": "https://en.wikipedia.org/wiki/Christmas"
 },
 {
-"re": "easter",
+"re": "^easter",
 "t": "Easter",
 "x": "Easter, also called Pasch or Pascha or Resurrection Sunday, is a Christian celebration and cultural holiday commemorating the resurrection of Jesus from the dead, described in the Bible's New Testament as having occurred on the third day of his burial following his crucifixion by the Romans at Calvary c. 30 AD.",
 "u": "https://en.wikipedia.org/wiki/Easter"
