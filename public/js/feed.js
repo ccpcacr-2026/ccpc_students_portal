@@ -28,8 +28,11 @@
     pin: '<path d="M9 3h6l-1 7 4 3v2H6v-2l4-3zM12 15v6"/>',
     globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
     back: '<path d="M15 5l-7 7 7 7"/>',
+    lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.500-3.500"/>',
     card: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path d="M6 16c.6-1.6 1.6-2.3 3-2.3s2.4.7 3 2.3M15 10h3M15 14h3"/>',
     x: '<path d="M6 6l12 12M18 6 6 18"/>',
+    chev: '<path d="m6 9 6 6 6-6"/>',
   };
   const icon = (n, s) => `<svg width="${s || 20}" height="${s || 20}" viewBox="0 0 24 24" fill="${n === 'more' ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[n]}</svg>`;
   const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -112,7 +115,43 @@
 .cf-status.no{background:#fde8e8;color:#8a1c1c}
 .cf-review{display:flex;gap:8px;padding:0 12px 12px}
 .cf-review .cf-btn{flex:1}
-.cf-eye{display:inline-flex;align-items:center;gap:6px;border:0;background:none;padding:6px 8px;border-radius:8px;color:inherit;font:inherit;font-weight:600;cursor:pointer}
+.cf-eye{display:inline-flex;align-items:center;gap:4px;border:0;background:none;padding:4px 6px;border-radius:8px;color:var(--dim);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;margin-left:auto;flex:none}
+.cf-counts:empty{display:none}
+.cf-aud{display:flex;flex-direction:column;gap:10px}
+.cf-audcard{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:12px 14px !important;border-radius:12px !important;border:1.5px solid var(--line) !important;background:var(--card) !important;color:var(--ink);cursor:pointer;min-height:64px}
+.cf-audcard i{flex:none;width:40px;height:40px;border-radius:50%;background:var(--soft);display:flex;align-items:center;justify-content:center;color:var(--dim);font-style:normal}
+.cf-audcard span{flex:1;min-width:0}
+.cf-audcard b{display:block;font-weight:700;font-size:15px}
+.cf-audcard small{display:block;color:var(--dim);font-size:12.5px;margin-top:1px}
+.cf-audcard em{flex:none;width:20px;height:20px;border-radius:50%;border:2px solid var(--line);position:relative}
+.cf-audcard.on{border-color:var(--acc) !important;background:rgba(27,95,193,.06) !important}
+.cf-audcard.on i{background:var(--acc);color:#fff}
+.cf-audcard.on em{border-color:var(--acc)}
+.cf-audcard.on em::after{content:"";position:absolute;inset:3px;border-radius:50%;background:var(--acc)}
+.cf-audopts{display:flex;flex-direction:column;gap:16px;padding:4px 2px 2px}
+.cf-audgrp h5{margin:0 0 8px;font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);display:flex;align-items:center;gap:6px}
+.cf-audgrp h5 u{text-decoration:none;font-weight:600;letter-spacing:0;text-transform:none;color:var(--acc)}
+.cf-chips{display:flex;flex-wrap:wrap;gap:7px}
+.cf-chips button,.cf-chips .cf-pill{min-height:36px;padding:0 13px !important;border-radius:99px !important;border:1.5px solid var(--line) !important;background:var(--card) !important;color:var(--ink);font:inherit;font-size:13.5px;font-weight:600;display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+.cf-chips button.on,.cf-chips .cf-pill{border-color:var(--acc) !important;background:rgba(27,95,193,.09) !important;color:var(--acc)}
+.cf-chips .cf-pill button{all:unset;cursor:pointer;display:flex;padding:2px;margin-right:-4px}
+.cf-secs{margin:8px 0 0 10px;padding-left:12px;border-left:2px solid var(--line);display:flex;flex-direction:column;gap:6px}
+.cf-secs small{color:var(--dim);font-size:12px}
+.cf-audfind{position:relative}
+.cf-audfind input{padding-left:38px !important}
+.cf-audfind svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--dim)}
+.cf-audres[hidden]{display:none}
+.cf-audres{display:flex;flex-direction:column;margin-top:6px;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.cf-audres button{display:flex;align-items:center;gap:10px;text-align:left;min-height:52px;padding:6px 12px !important;border:0 !important;border-bottom:1px solid var(--line) !important;border-radius:0 !important;background:var(--card) !important;color:var(--ink);cursor:pointer}
+.cf-audres button:last-child{border-bottom:0 !important}
+.cf-audres button small{display:block;color:var(--dim);font-size:12px}
+.cf-audbtn{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 12px !important;border-radius:99px !important;border:1px solid var(--line) !important;background:var(--soft) !important;color:var(--ink);font:inherit;font-size:12.5px;font-weight:700;cursor:pointer}
+.cf-audline{margin:-2px 0 8px}.cf-audbtn{max-width:100%}.cf-audbtn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.cf-audbtn.sel{border-color:var(--acc) !important;color:var(--acc)}
+.cf-audchip{display:inline-flex;align-items:center;gap:4px;border:0;background:none;padding:0;margin:0;color:var(--dim);font:inherit;font-size:12.5px;cursor:default}
+button.cf-audchip{cursor:pointer}
+button.cf-audchip:hover{text-decoration:underline}
+
 .cf-eye:hover{background:rgba(120,130,150,.12)}
 span.cf-eye{cursor:default}
 span.cf-eye:hover{background:none}
@@ -406,7 +445,8 @@ span.cf-eye:hover{background:none}
     const files = [];
     const canFiles = !edit && !share;
     const o = sheet(edit ? 'Edit post' : share ? 'Share post' : 'Create post',
-      `<div class="cf-row">${avatar(boot.me, 42)}<div class="n"><b>${esc(boot.me.name)}</b><small>${boot.needs_approval ? 'Will appear after it is approved' : 'Will appear on the newsfeed now'}</small></div></div>
+      `<div class="cf-row">${avatar(boot.me, 42)}<div class="n"><b>${esc(boot.me.name)}</b><small>${boot.needs_approval ? 'Will appear after it is approved' : 'Will appear on the newsfeed now'}</small></div>
+       </div>${!edit && !share ? `<div class="cf-audline"><button type="button" class="cf-audbtn" data-aud title="Who can see this post">${icon('globe', 14)}<span>CCPC</span>${icon('chev', 12)}</button></div>` : ''}
        <textarea rows="5" maxlength="5000" placeholder="${share ? 'Say something about this…' : 'What’s on your mind?'}">${edit ? esc(edit.body) : ''}</textarea>
        ${share ? `<div class="cf-rep"><b>${esc(share.author.name)}</b><div>${esc(String(share.body || '').slice(0, 280))}</div></div>` : ''}
        ${canFiles ? `<div class="cf-prev"></div>
@@ -419,6 +459,7 @@ span.cf-eye:hover{background:none}
       `<button type="button" class="cf-btn pri" data-go>${edit ? 'Save' : share ? 'Share' : 'Post'}</button>`);
     const ta = o.querySelector('textarea'), err = o.querySelector('.cf-err'), prev = o.querySelector('.cf-prev'), go = o.querySelector('[data-go]');
     const say = m => { err.textContent = m || ''; err.hidden = !m; };
+    let aud = CCPC_AUD();   // who can see the new post: CCPC, or classes / clubs / staff / single people
     function draw() {
       prev.innerHTML = files.map((f, i) => `<div>${f.kind === 'video' ? `<video src="${f.url}" muted></video>` : `<img src="${f.url}" alt="">`}<button type="button" data-rm="${i}" aria-label="Remove">${icon('x', 16)}</button></div>`).join('');
     }
@@ -440,6 +481,15 @@ span.cf-eye:hover{background:none}
     o.addEventListener('click', async e => {
       const rm = e.target.closest('[data-rm]');
       if (rm) { files.splice(+rm.dataset.rm, 1); draw(); return; }
+      const ab = e.target.closest('[data-aud]');
+      if (ab) {
+        audienceSheet(aud, a => {
+          aud = a;
+          ab.classList.toggle('sel', a.mode === 'selective');
+          ab.innerHTML = `${icon(a.mode === 'selective' ? 'lock' : 'globe', 14)}<span>${esc(audText(a))}</span>${icon('chev', 12)}`;
+        });
+        return;
+      }
       if (!e.target.closest('[data-go]') || go.disabled) return;
       say('');
       if (!ta.value.trim() && !files.length && !share && !edit) { say('Write something or add a photo first.'); return; }
@@ -456,7 +506,7 @@ span.cf-eye:hover{background:none}
             if (f.kind === 'video') video = f.path; else photos.push(f.path);
           }
           go.textContent = 'Posting…';
-          r = await call('create', { body: ta.value, photos, video_path: video, share_of: share ? share.id : null });
+          r = await call('create', { body: ta.value, photos, video_path: video, share_of: share ? share.id : null, ...(aud.mode === 'selective' ? { audience: aud } : {}) });
         }
         o.remove();
         toast(r.post.status === 'pending' ? 'Sent. It will appear after it is approved.' : edit ? 'Saved.' : 'Posted.');
@@ -469,6 +519,116 @@ span.cf-eye:hover{background:none}
     if (!phone) ta.focus();
   }
 
+
+  // ── who can see a post ────────────────────────────────────────────────
+  // CCPC (everyone signed in) or "only some people": classes and sections, clubs, the staff, single people.
+  let audOpts = null;
+  const audienceOptions = async () => (audOpts = audOpts || await call('audience_options'));
+  const CCPC_AUD = () => ({ mode: 'ccpc', classes: [], clubs: [], staff: false, people: [] });
+  function audText(a) {
+    if (!a || a.mode !== 'selective') return 'CCPC';
+    const parts = [
+      ...(a.classes || []).map(c => `Class ${c.class}${c.section ? ' ' + c.section : ''}`),
+      ...(a.clubs || []).map(c => c.label),
+      ...(a.staff ? ['Staff'] : []),
+      ...((a.people || []).length ? [`${a.people.length} ${a.people.length === 1 ? 'person' : 'people'}`] : []),
+    ];
+    return parts.length > 2 ? `${parts.slice(0, 2).join(', ')} +${parts.length - 2}` : parts.join(', ') || 'Choose who';
+  }
+  // The picker. `current` is the audience now; `done(newAudience)` runs when the person presses Done.
+  function audienceSheet(current, done) {
+    const st = Object.assign(CCPC_AUD(), JSON.parse(JSON.stringify(current || {})));
+    ['classes', 'clubs', 'people'].forEach(k => { if (!Array.isArray(st[k])) st[k] = []; });
+    let opt = null, found = [], busy = 0;
+    const o = sheet('Who can see this post?', '<div class="cf-note" style="padding:0">Loading…</div>', '<button type="button" class="cf-btn" data-x>Cancel</button><button type="button" class="cf-btn pri" data-done>Done</button>');
+    const body = o.querySelector('.cf-mb');
+    const sel = () => st.mode === 'selective';
+    const hasClass = (c, sec) => st.classes.some(x => x.class === c && (x.section || '') === (sec || ''));
+    const toggleClass = (c, sec) => {
+      const i = st.classes.findIndex(x => x.class === c && (x.section || '') === (sec || ''));
+      if (i >= 0) { st.classes.splice(i, 1); return; }
+      // the whole class and one of its sections never stay together
+      st.classes = st.classes.filter(x => x.class !== c || (sec ? (x.section || '') !== '' : false));
+      st.classes.push({ class: c, section: sec || '' });
+    };
+    const clubKey = c => `${c.club_id}|${c.branch_id == null ? '' : c.branch_id}`;
+    function draw() {
+      const byClass = new Map();
+      (opt.classes || []).forEach(c => { if (!byClass.has(c.class)) byClass.set(c.class, []); if (c.section) byClass.get(c.class).push(c.section); });
+      const chosenClasses = new Set(st.classes.map(c => c.class));
+      body.innerHTML = `<div class="cf-aud">
+        <button type="button" class="cf-audcard${sel() ? '' : ' on'}" data-mode="ccpc"><i>${icon('globe')}</i><span><b>CCPC</b><small>Everyone signed in to the portal</small></span><em></em></button>
+        <button type="button" class="cf-audcard${sel() ? ' on' : ''}" data-mode="selective"><i>${icon('lock')}</i><span><b>Only some people</b><small>Pick classes, clubs${opt.staff ? ', staff or single people' : ''}</small></span><em></em></button>
+        ${sel() ? `<div class="cf-audopts">
+          ${byClass.size ? `<div class="cf-audgrp"><h5>${opt.people ? 'Classes' : 'Your class'}</h5><div class="cf-chips">${[...byClass.keys()].map(c => `<button type="button" class="${chosenClasses.has(c) ? 'on' : ''}" data-class="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+            ${[...chosenClasses].map(c => `<div class="cf-secs"><small>${esc(c)}: all sections, or only some</small><div class="cf-chips"><button type="button" class="${hasClass(c, '') ? 'on' : ''}" data-sec="${esc(c)}|">All sections</button>${(byClass.get(c) || []).map(x => `<button type="button" class="${hasClass(c, x) ? 'on' : ''}" data-sec="${esc(c)}|${esc(x)}">${esc(x)}</button>`).join('')}</div></div>`).join('')}</div>` : ''}
+          ${(opt.clubs || []).length ? `<div class="cf-audgrp"><h5>Clubs</h5><div class="cf-chips">${opt.clubs.map(c => `<button type="button" class="${st.clubs.some(x => clubKey(x) === clubKey(c)) ? 'on' : ''}" data-club="${esc(clubKey(c))}">${esc(c.label)}</button>`).join('')}</div></div>` : ''}
+          ${opt.staff ? `<div class="cf-audgrp"><h5>Staff</h5><div class="cf-chips"><button type="button" class="${st.staff ? 'on' : ''}" data-staff>All teachers and staff</button></div></div>` : ''}
+          ${opt.people ? `<div class="cf-audgrp"><h5>Single people <u>student ID, class + section + roll, or a name</u></h5>
+            ${st.people.length ? `<div class="cf-chips" style="margin-bottom:8px">${st.people.map(p => `<span class="cf-pill">${esc(p.name)}<button type="button" data-rmp="${esc(p.id)}" aria-label="Remove">${icon('x', 14)}</button></span>`).join('')}</div>` : ''}
+            <div class="cf-audfind">${icon('search', 18)}<input type="search" placeholder="Search a person…" autocomplete="off" name="cf-aud-find" spellcheck="false"></div>
+            <div class="cf-audres" ${found.length ? '' : 'hidden'}>${found.map(p => `<button type="button" data-addp="${esc(p.id)}">${avatar(p, 34)}<span><b>${esc(p.name)}</b><small>${esc(p.sub || '')}</small></span></button>`).join('')}</div></div>` : ''}
+        </div>` : ''}
+      </div>`;
+    }
+    audienceOptions().then(r => { opt = r; draw(); }, x => { body.innerHTML = `<div class="cf-err">${esc(x.message)}</div>`; });
+    let timer = null;
+    o.addEventListener('input', e => {
+      if (!e.target.matches('.cf-audfind input')) return;
+      clearTimeout(timer);
+      const q = e.target.value.trim(), mine = ++busy;
+      timer = setTimeout(async () => {
+        if (q.length < 2) { found = []; const box = body.querySelector('.cf-audres'); if (box) box.hidden = true; return; }
+        try {
+          const r = await call('audience_people', { q });
+          if (mine !== busy) return;
+          found = r.people || [];
+          const keep = e.target.value; draw();
+          const inp = body.querySelector('.cf-audfind input'); if (inp) { inp.value = keep; inp.focus(); }
+        } catch (x) { /* the list simply stays as it was */ }
+      }, 280);
+    });
+    o.addEventListener('click', e => {
+      if (!opt) return;
+      const t = e.target;
+      const m = t.closest('[data-mode]'); if (m) { st.mode = m.dataset.mode; draw(); return; }
+      const c = t.closest('[data-class]');
+      if (c) {
+        const name = c.dataset.class;
+        if (st.classes.some(x => x.class === name)) st.classes = st.classes.filter(x => x.class !== name); else st.classes.push({ class: name, section: '' });
+        draw(); return;
+      }
+      const sc = t.closest('[data-sec]'); if (sc) { const [cls, sec] = sc.dataset.sec.split('|'); toggleClass(cls, sec); if (!st.classes.some(x => x.class === cls)) st.classes.push({ class: cls, section: '' }); draw(); return; }
+      const cl = t.closest('[data-club]');
+      if (cl) { const club = opt.clubs.find(x => clubKey(x) === cl.dataset.club); const i = st.clubs.findIndex(x => clubKey(x) === cl.dataset.club); if (i >= 0) st.clubs.splice(i, 1); else if (club) st.clubs.push({ club_id: club.club_id, branch_id: club.branch_id, label: club.label }); draw(); return; }
+      if (t.closest('[data-staff]')) { st.staff = !st.staff; draw(); return; }
+      const rp = t.closest('[data-rmp]'); if (rp) { st.people = st.people.filter(p => String(p.id) !== rp.dataset.rmp); draw(); return; }
+      const ap = t.closest('[data-addp]'); if (ap) { const p = found.find(x => String(x.id) === ap.dataset.addp); if (p && !st.people.some(x => String(x.id) === String(p.id))) st.people.push({ id: p.id, name: p.name, sub: p.sub }); found = []; draw(); return; }
+      if (t.closest('[data-done]')) {
+        if (sel() && !st.classes.length && !st.clubs.length && !st.staff && !st.people.length) { toast('Choose at least one class, club or person, or pick CCPC.'); return; }
+        o.remove(); done(sel() ? st : CCPC_AUD());
+      }
+    });
+  }
+  // Change the audience of a post that is already on the screen (the author and an Admin).
+  function audienceEdit(id) {
+    const p = posts.get(id);
+    if (!p || !p.can.audience) return;
+    audienceSheet(p.audience || CCPC_AUD(), async aud => {
+      try {
+        const r = await call('set_audience', { id, audience: aud });
+        toast('Saved. This post is now for: ' + audText(aud));
+        const el = root.querySelector(`.cf-post[data-id="${id}"]`);
+        if (el && r.post) { posts.set(id, r.post); const tmp = document.createElement('div'); tmp.innerHTML = postHtml(r.post); el.replaceWith(tmp.firstElementChild); }
+      } catch (x) { fail(x); }
+    });
+  }
+  const audChip = p => {
+    const lim = p.audience_label && p.audience_label !== 'CCPC';
+    const inner = `${icon(lim ? 'lock' : 'globe', 13)}${esc(lim ? p.audience_label : 'CCPC')}`;
+    return p.can && p.can.audience ? `<span>·</span><button type="button" class="cf-audchip" data-do="audience" title="Who can see this post">${inner}</button>` : `<span>·</span><span class="cf-audchip" title="Who can see this post">${inner}</span>`;
+  };
+
   // ── posts ──────────────────────────────────────────────────────────────
   function mediaHtml(p) {
     let h = '';
@@ -479,16 +639,21 @@ span.cf-eye:hover{background:none}
     if (yt) h += `<button type="button" class="cf-yt" data-yt="${yt}" aria-label="Play video"><img src="https://i.ytimg.com/vi/${yt}/hqdefault.jpg" alt="" loading="lazy"><span></span></button>`;
     return h;
   }
-  function headHtml(author, at, extra, menu) {
+  function headHtml(author, at, extra, menu, eye) {
     return `<div class="cf-head"><button type="button" data-person="${esc(author.id)}" aria-label="Open profile">${avatar(author, 42)}</button>
       <div class="cf-who"><button type="button" data-person="${esc(author.id)}"><b>${esc(author.name)}</b></button><small>${esc(author.sub)}<span>·</span>${esc(ago(at))}${extra || ''}</small></div>
-      ${menu ? `<button type="button" class="cf-dots" data-do="menu" aria-label="More options">${icon('more')}</button>` : ''}</div>`;
+      ${eye || ''}${menu ? `<button type="button" class="cf-dots" data-do="menu" aria-label="More options">${icon('more')}</button>` : ''}</div>`;
+  }
+  // The seen count sits in the top right corner of the post, next to the menu, so it takes no row of its own.
+  // Everyone sees the count of their own posts; only an Admin can open the list of names.
+  function eyeHtml(p) {
+    if (p.views == null) return '';
+    return boot.admin ? `<button type="button" class="cf-eye" data-do="viewers" title="Seen by ${p.views}">${icon('eye', 15)}${p.views}</button>` : `<span class="cf-eye" title="Seen by ${p.views}">${icon('eye', 15)}${p.views}</span>`;
   }
   function countsHtml(p) {
     const top = Object.entries(p.reactions).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k]) => REACT[k][0]).join('');
-    // everyone sees the count of their own posts; only an Admin can open the list of names
-    const eye = p.views == null ? '' : boot.admin ? `<button type="button" class="cf-eye" data-do="viewers">${icon('eye', 17)}Seen by ${p.views}</button>` : `<span class="cf-eye">${icon('eye', 17)}Seen by ${p.views}</span>`;
-    return `<span>${p.total ? `${top} ${p.total}` : ''}</span>${eye}<span>${p.comments ? `${p.comments} comment${p.comments === 1 ? '' : 's'}` : ''}</span>`;
+    if (!p.total && !p.comments) return '';
+    return `<span>${p.total ? `${top} ${p.total}` : ''}</span><span>${p.comments ? `${p.comments} comment${p.comments === 1 ? '' : 's'}` : ''}</span>`;
   }
   function noticeHtml(p) {
     return `<article class="cf-card cf-club" data-id="${esc(p.id)}">
@@ -541,7 +706,7 @@ span.cf-eye:hover{background:none}
     if (p.club) return noticeHtml(p);
     if (p.klass) return classHtml(p);
     posts.set(p.id, p);
-    const extra = (p.edited ? '<span>· Edited</span>' : '') + (p.is_pinned ? `<span>·</span>${icon('pin', 13)}` : '') + (p.is_public ? `<span>·</span>${icon('globe', 13)}` : '');
+    const extra = (p.edited ? '<span>· Edited</span>' : '') + (p.is_pinned ? `<span>·</span>${icon('pin', 13)}` : '') + (p.is_public ? `<span>·</span>${icon('globe', 13)}` : '') + (p.status === 'approved' ? audChip(p) : '');
     const approved = p.status === 'approved';
     const mine = p.mine ? REACT[p.mine] : null;
     let inner = '';
@@ -549,7 +714,7 @@ span.cf-eye:hover{background:none}
       ? '<div class="cf-shared"><div class="cf-note" style="padding-top:0">The shared post is no longer available.</div></div>'
       : `<div class="cf-shared">${headHtml(p.share.author, p.share.at)}<div class="cf-body">${linkify(p.share.body)}</div>${mediaHtml(p.share)}</div>`;
     return `<article class="cf-card cf-post" data-id="${p.id}">
-      ${headHtml(p.author, p.at, extra, true)}
+      ${headHtml(p.author, p.at, extra, true, eyeHtml(p))}
       ${p.body ? `<div class="cf-body${p.body.length < 90 && !p.photos.length && !p.video && !p.share ? ' big' : ''}">${linkify(p.body)}</div>` : '<div style="height:10px"></div>'}
       ${mediaHtml(p)}${inner}
       ${p.status === 'pending' ? `<div class="cf-status" style="margin-top:10px">${p.can.review ? 'This post is waiting for your approval.' : 'Waiting for approval. Only you and the approvers can see it.'}</div>` : ''}
@@ -1028,6 +1193,7 @@ span.cf-eye:hover{background:none}
     if (act === 'compose') composer();
     else if (act === 'menu') postMenu(id);
     else if (act === 'viewers') viewersSheet(id);
+    else if (act === 'audience') audienceEdit(id);
     else if (act === 'like') {
       const wrap = b.closest('.cf-likewrap'), p = posts.get(id);
       if (p.mine) react(id, p.mine);
