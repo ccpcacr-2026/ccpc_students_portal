@@ -175,11 +175,75 @@ function _routineDate(given, weekday) {
   if (want < 0) return today;
   return new Date(dhaka.getTime() + (want - dhaka.getUTCDay()) * 86400e3).toISOString().slice(0, 10);
 }
+// Every spelling the routine may use for one class-section ("VI-A", "6A", "Six-A" ...).
+function _routineClassKeys(class_name, section) {
+  const romanMap = { '1':'I','2':'II','3':'III','4':'IV','5':'V','6':'VI','7':'VII','8':'VIII','9':'IX','10':'X' };
+  const englishMap = { '1':'one','2':'two','3':'three','4':'four','5':'five','6':'six','7':'seven','8':'eight','9':'nine','10':'ten' };
+  const arabicMap = Object.fromEntries(Object.entries(romanMap).map(([k, v]) => [v, k]));
+  const englishToArabic = Object.fromEntries(Object.entries(englishMap).map(([k, v]) => [v, k]));
+  const clean = v => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const keys = new Set([clean(`${class_name}-${section}`), clean(`${class_name}${section}`)]);
+  let base = null;
+  if (romanMap[class_name]) base = class_name;
+  else if (arabicMap[String(class_name).toUpperCase()]) base = arabicMap[String(class_name).toUpperCase()];
+  else if (englishToArabic[String(class_name).toLowerCase()]) base = englishToArabic[String(class_name).toLowerCase()];
+  if (base) [base, romanMap[base], englishMap[base]].forEach(f => { if (f) { keys.add(clean(`${f}-${section}`)); keys.add(clean(`${f}${section}`)); } });
+  return { keys, clean };
+}
+// The planned lessons of one class for a stretch of dates (the student's own class; a student group's plan replaces the class plan).
+async function _lessonPlanRows(className, section, from, to, who) {
+  const { keys, clean } = _routineClassKeys(className, section);
+  const slotsRaw = await sb('routine_slots?section=eq.school&select=class_name,subject,teacher_ids,teacher_shortnames', 'GET', null, _TH);
+  const slots = (Array.isArray(slotsRaw) ? slotsRaw : []).filter(x => keys.has(clean(x.class_name)));
+  if (!slots.length) return { class_name: className + (section ? '-' + section : ''), rows: [] };
+  const classNames = [...new Set(slots.map(x => x.class_name))];
+  const names = await _resolveTeacherNames(slots);
+  const teachers = new Map();
+  for (const slot of slots) {
+    const parts = String(slot.subject || '').split('/').map(x => x.trim()).filter(Boolean);
+    const display = (slot.teacher_shortnames || []).map((sn, i) => names[(slot.teacher_ids || [])[i]] || sn);
+    parts.forEach((part, i) => {
+      const set = teachers.get(_lessonKey(part)) || teachers.set(_lessonKey(part), new Set()).get(_lessonKey(part));
+      (parts.length > 1 && display.length === parts.length ? [display[i]] : display).forEach(n => n && set.add(n));
+    });
+  }
+  const schedules = await sb(`lesson_schedules?hidden=eq.false&class_name=in.(${classNames.map(encodeURIComponent).join(',')})&select=id,class_name,subject_part,term:terms(calendar:term_calendars(group_id))&limit=500`, 'GET', null, _TH);
+  let groups = new Set();
+  if (who && who.role === 'student') {
+    const mem = await sb(`student_group_members?student_id=eq.${encodeURIComponent(who.id)}&select=group_id`, 'GET', null, _TH);
+    groups = new Set((Array.isArray(mem) ? mem : []).map(m => m.group_id));
+  }
+  const gid = x => (x.term && x.term.calendar ? x.term.calendar.group_id : null);
+  const usable = [];
+  const subjects = new Set((Array.isArray(schedules) ? schedules : []).map(x => _lessonKey(x.subject_part)));
+  for (const sub of subjects) {
+    const mine = schedules.filter(x => _lessonKey(x.subject_part) === sub);
+    const grp = mine.filter(x => gid(x) && groups.has(gid(x))), cls = mine.filter(x => !gid(x));
+    usable.push(...(grp.length ? grp : cls));
+  }
+  if (!usable.length) return { class_name: classNames[0], rows: [] };
+  const byId = new Map(usable.map(x => [x.id, x]));
+  const ids = usable.map(x => x.id).join(',');
+  const items = await sb(`lesson_schedule_items?schedule_id=in.(${ids})&kind=eq.lesson&class_date=gte.${from}&class_date=lte.${to}&select=schedule_id,class_date,period_label,slot_no,topic,chapter,portion&order=class_date.asc&limit=6000`, 'GET', null, _TH);
+  const marks = await sb(`lesson_taught_marks?schedule_id=in.(${ids})&class_date=gte.${from}&class_date=lte.${to}&status=eq.confirmed&select=schedule_id,class_date,period_label&limit=6000`, 'GET', null, _TH);
+  const taught = new Set((Array.isArray(marks) ? marks : []).map(m => `${m.schedule_id}|${String(m.class_date).slice(0, 10)}|${m.period_label}`));
+  const out = new Map();
+  for (const it of Array.isArray(items) ? items : []) {
+    const sch = byId.get(it.schedule_id); if (!sch) continue;
+    const date = String(it.class_date).slice(0, 10), k = `${it.schedule_id}|${date}|${it.period_label}`;
+    let row = out.get(k);
+    if (!row) { row = { date, weekday: new Date(date + 'T00:00:00Z').getUTCDay(), period: it.period_label, subject: sch.subject_part, teachers: [...(teachers.get(_lessonKey(sch.subject_part)) || [])], lessons: [], taught: taught.has(k) }; out.set(k, row); }
+    row.lessons.push({ chapter: it.chapter || '', topic: it.topic || '', portion: it.portion || null });
+  }
+  const no = p => { const n = parseInt(String(p), 10); return Number.isFinite(n) ? n : 99; };
+  const rows = [...out.values()].sort((a, b) => a.date.localeCompare(b.date) || no(a.period) - no(b.period) || a.subject.localeCompare(b.subject));
+  return { class_name: classNames[0], rows: rows.slice(0, 3000) };
+}
 async function _attachLessons(routine, slots, date, who) {
   if (!slots.length) return;
   const classNames = [...new Set(slots.map(x => x.class_name))];
   const items = await sb(
-    `lesson_schedule_items?class_date=eq.${date}&kind=eq.lesson&select=schedule_id,period_label,slot_no,topic,chapter,schedule:lesson_schedules(class_name,subject_part,hidden,term:terms(calendar:term_calendars(group_id)))&limit=2000`,
+    `lesson_schedule_items?class_date=eq.${date}&kind=eq.lesson&select=schedule_id,period_label,slot_no,topic,chapter,portion,schedule:lesson_schedules(class_name,subject_part,hidden,term:terms(calendar:term_calendars(group_id)))&limit=2000`,
     'GET', null, _TH);
   if (!Array.isArray(items) || !items.length) return;
   let groups = new Set();
@@ -198,7 +262,7 @@ async function _attachLessons(routine, slots, date, who) {
       const mine = items.filter(i => i.period_label === slot.period_label && i.schedule && !i.schedule.hidden && i.schedule.class_name === slot.class_name && _lessonKey(i.schedule.subject_part) === _lessonKey(part));
       const gid = i => i.schedule.term && i.schedule.term.calendar ? i.schedule.term.calendar.group_id : null;
       const grp = mine.filter(i => gid(i) && groups.has(gid(i))), cls = mine.filter(i => !gid(i));
-      (grp.length ? grp : cls).sort((a, b) => a.slot_no - b.slot_no).forEach(i => found.push({ part: parts.length > 1 ? part : '', topic: i.topic || '', chapter: i.chapter || '', taught: taught.has(`${i.schedule_id}|${i.period_label}`) }));
+      (grp.length ? grp : cls).sort((a, b) => a.slot_no - b.slot_no).forEach(i => found.push({ part: parts.length > 1 ? part : '', topic: i.topic || '', chapter: i.chapter || '', portion: i.portion || null, taught: taught.has(`${i.schedule_id}|${i.period_label}`) }));
     }
     if (found.length) routine[pk].lessons = found;
   }
@@ -2999,6 +3063,26 @@ export async function POST(req) {
   // If `weekday` is passed instead: scan "Classes" (every weekday, no
   // adjustments) for that weekday's row — lets a student look at any day's
   // general schedule regardless of whether "Selected" has been refreshed.
+  // The student's own class plan for a stretch of dates, to print or save as PDF (the page offers no other export).
+  if (action === 'get_lesson_plan_print') {
+    const from = String(payload.from || ''), to = String(payload.to || '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || to < from) return NextResponse.json({ result: 'error', message: 'Pick the first and the last date.' });
+    if ((Date.parse(to) - Date.parse(from)) / 86400e3 > 370) return NextResponse.json({ result: 'error', message: 'Pick a shorter period (up to one year).' });
+    let cls = payload.class_name, sec = payload.section;
+    if (who?.role === 'student') {               // a student only ever gets their own class, from the school's records
+      const mine = await ownClass();
+      if (!mine?.class) return NextResponse.json({ result: 'error', message: 'Could not verify your class.' });
+      cls = mine.class; sec = mine.section || '';
+    }
+    if (!cls) return NextResponse.json({ result: 'error', message: 'class_name required.' });
+    try {
+      const r = await _lessonPlanRows(cls, sec || '', from, to, who);
+      return NextResponse.json({ result: 'success', class_name: r.class_name, rows: r.rows, from, to });
+    } catch (e) {
+      return NextResponse.json({ result: 'error', message: 'Lesson plan lookup failed: ' + e.message });
+    }
+  }
+
   if (action === 'get_class_routine') {
     const { class_name, section, weekday } = payload;
     if (!class_name) return NextResponse.json({ result: 'error', message: 'class_name required.' });

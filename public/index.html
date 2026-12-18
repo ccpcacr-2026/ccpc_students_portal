@@ -1448,7 +1448,47 @@
         const pill = (label, isActive, onclick) =>
             `<button type="button" class="btn btn-sm rounded-pill fw-800 px-3" style="font-size:0.72rem;${isActive ? 'background:#10b981;color:#fff;border:none' : 'background:#f0fdf4;color:#047857;border:1px solid #d1fae5'}" onclick="${onclick}">${label}</button>`;
         host.innerHTML = pill('Live', !activeWeekday, 'loadPresentStatus()') +
-            SCHEDULE_WEEKDAYS.map(w => pill(w.slice(0,3), activeWeekday === w, `loadPresentStatus('${w}')`)).join('');
+            SCHEDULE_WEEKDAYS.map(w => pill(w.slice(0,3), activeWeekday === w, `loadPresentStatus('${w}')`)).join('') +
+            `<button type="button" class="btn btn-sm rounded-pill fw-800 px-3" style="font-size:0.72rem;background:#fff;color:#047857;border:1px solid #10b981" onclick="openLessonPlanPrint()"><i class="bi bi-printer me-1"></i>Print class plan</button>`;
+    }
+
+    // Print (or save as PDF) the planned lessons of my own class for a stretch of dates. PDF only: no other export.
+    function openLessonPlanPrint() {
+        const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+        const today = new Date(Date.now() + 6 * 3600e3), iso = d => d.toISOString().slice(0, 10);
+        const old = document.getElementById('lesson-print-overlay'); if (old) old.remove();
+        const box = document.createElement('div');
+        box.id = 'lesson-print-overlay';
+        box.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,.5);z-index:2000;display:flex;align-items:flex-end;justify-content:center';
+        box.innerHTML = `<div style="background:#fff;width:100%;max-width:460px;border-radius:24px 24px 0 0;padding:20px;max-height:90vh;overflow:auto">
+            <h5 class="fw-800 mb-1" style="color:#064e3b">Print my class plan</h5>
+            <p class="text-muted mb-3" style="font-size:.85rem">Choose the dates. You get a page you can print or save as a PDF.</p>
+            <div class="d-flex gap-2 mb-2"><label class="flex-fill fw-700" style="font-size:.75rem">From<input type="date" id="lp-from" class="form-control" value="${iso(today)}"></label>
+              <label class="flex-fill fw-700" style="font-size:.75rem">To<input type="date" id="lp-to" class="form-control" value="${iso(new Date(today.getTime() + 30 * 86400e3))}"></label></div>
+            <div id="lp-msg" class="fw-700 mb-2" style="font-size:.85rem;min-height:1.2em;color:#b91c1c"></div>
+            <button type="button" id="lp-go" class="btn w-100 rounded-pill fw-800 mb-2" style="background:#10b981;color:#fff;min-height:48px">Print / Save as PDF</button>
+            <button type="button" id="lp-close" class="btn w-100 rounded-pill fw-800" style="background:#f1f5f9;color:#334155;min-height:48px">Close</button></div>`;
+        document.body.appendChild(box);
+        box.addEventListener('click', e => { if (e.target === box) box.remove(); });
+        box.querySelector('#lp-close').onclick = () => box.remove();
+        box.querySelector('#lp-go').onclick = async () => {
+            const msg = box.querySelector('#lp-msg'), b = box.querySelector('#lp-go');
+            msg.textContent = ''; b.disabled = true;
+            try {
+                const res = await portalFetch('get_lesson_plan_print', { class_name: loggedInStudent.class, section: loggedInStudent.section, from: box.querySelector('#lp-from').value, to: box.querySelector('#lp-to').value });
+                if (res.result !== 'success') { msg.textContent = res.message || 'Could not load the plan.'; return; }
+                if (!res.rows.length) { msg.textContent = 'No lessons are planned for these dates yet.'; return; }
+                const DAYS = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'], MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+                const dText = d => { const x = new Date(d + 'T00:00:00Z'); return `${DAYS[x.getUTCDay()]} ${x.getUTCDate()} ${MON[x.getUTCMonth()]} ${x.getUTCFullYear()}`; };
+                const rows = res.rows.map(r => `<tr><td>${esc(dText(r.date))}</td><td>${esc(String(r.period).replace('/junior tiffin',' (junior tiffin)').replace('/senior tiffin',' (senior tiffin)'))}</td><td>${esc(r.subject)}</td><td>${esc((r.teachers || []).join(', '))}</td><td>${esc([...new Set(r.lessons.map(l => l.chapter).filter(Boolean))].join('; '))}</td><td>${esc(r.lessons.map(l => (l.topic || 'Lesson') + (l.portion === 'start' ? ' (first part)' : l.portion === 'rest' ? ' (continued)' : '')).join('; '))}</td><td>${r.taught ? 'Taught' : ''}</td></tr>`).join('');
+                const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Class plan ${esc(res.class_name)}</title><style>@page{size:A4 landscape;margin:12mm}body{font-family:'Segoe UI','Noto Sans Bengali','Nirmala UI',Arial,sans-serif;font-size:11px;color:#111;margin:0}h1{font-size:17px;margin:0 0 2px}.sub{color:#444;margin:0 0 8px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #888;padding:4px 6px;vertical-align:top;text-align:left}th{background:#eee;font-size:10px;text-transform:uppercase}thead{display:table-header-group}tr{page-break-inside:avoid}.foot{margin-top:8px;color:#555;font-size:10px}@media screen and (max-width:700px){body{padding:8px}table{font-size:10px}}</style></head><body><h1>Class plan: ${esc(res.class_name)}</h1><p class="sub">${esc(dText(res.from))} to ${esc(dText(res.to))}</p><table><thead><tr><th>Date</th><th>Period</th><th>Subject</th><th>Teacher</th><th>Chapter</th><th>Lesson</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table><p class="foot">Printed on ${esc(new Date().toLocaleString('en-GB'))} · ${res.rows.length} classes</p></body></html>`;
+                const blob = new Blob([html], { type: 'text/html;charset=utf-8' }), url = URL.createObjectURL(blob), win = window.open(url, '_blank');
+                if (!win) { const a = document.createElement('a'); a.href = url; a.download = 'class-plan.html'; document.body.appendChild(a); a.click(); a.remove(); msg.style.color = '#047857'; msg.textContent = 'Saved as a file. Open it and print it as a PDF.'; return; }
+                win.focus(); setTimeout(() => { try { win.print(); } catch (e) {} setTimeout(() => URL.revokeObjectURL(url), 60000); }, 800);
+                box.remove();
+            } catch (e) { msg.textContent = 'Something went wrong. Please try again.'; }
+            finally { b.disabled = false; }
+        };
     }
 
     // The lesson planned for a class: topic, chapter, and a green tick once the adjusted teacher says it was taught.
@@ -1456,7 +1496,7 @@
         const esc = v => String(v == null ? '' : v).replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
         const ls = data && data.lessons;
         if (!ls || !ls.length) return '<span class="routine-lesson-none">—</span>';
-        return ls.map(l => `<div class="routine-lesson">${l.taught ? '<i class="bi bi-check-circle-fill" style="color:#059669" title="Taught"></i> ' : ''}${l.part ? `<span class="routine-lesson-part">${esc(l.part)}:</span> ` : ''}<span class="routine-lesson-topic">${esc(l.topic || 'Lesson')}</span>${l.chapter ? `<span class="routine-lesson-ch">${esc(l.chapter)}</span>` : ''}</div>`).join('');
+        return ls.map(l => `<div class="routine-lesson">${l.taught ? '<i class="bi bi-check-circle-fill" style="color:#059669" title="Taught"></i> ' : ''}${l.part ? `<span class="routine-lesson-part">${esc(l.part)}:</span> ` : ''}<span class="routine-lesson-topic">${esc(l.topic || 'Lesson')}${l.portion === 'start' ? ' (first part)' : l.portion === 'rest' ? ' (continued)' : ''}</span>${l.chapter ? `<span class="routine-lesson-ch">${esc(l.chapter)}</span>` : ''}</div>`).join('');
     }
     // Non-live rendering shared by: (a) "Selected" hasn't been refreshed for
     // today yet (shown honestly as the last real setup, not disguised as
