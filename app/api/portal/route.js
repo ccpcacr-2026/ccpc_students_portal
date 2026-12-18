@@ -163,6 +163,47 @@ function _parseCsv(text) {
   return rows;
 }
 
+// ── Lessons on the student routine ──────────────────────────────────────────────────────────────
+const _lessonKey = v => String(v == null ? '' : v).toLowerCase().replace(/[^a-z0-9ঀ-৿]+/g, '');
+const _TH = { 'Accept-Profile': 'teacher_staff', 'Content-Profile': 'teacher_staff' };
+// Today in Dhaka, or the date of the picked weekday in this school week (Sunday first).
+function _routineDate(given, weekday) {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(given || ''))) return given;
+  const dhaka = new Date(Date.now() + 6 * 3600e3), today = dhaka.toISOString().slice(0, 10);
+  if (!weekday) return today;
+  const want = WEEKDAY_NAMES.findIndex(d => d.toLowerCase() === String(weekday).toLowerCase());
+  if (want < 0) return today;
+  return new Date(dhaka.getTime() + (want - dhaka.getUTCDay()) * 86400e3).toISOString().slice(0, 10);
+}
+async function _attachLessons(routine, slots, date, who) {
+  if (!slots.length) return;
+  const classNames = [...new Set(slots.map(x => x.class_name))];
+  const items = await sb(
+    `lesson_schedule_items?class_date=eq.${date}&kind=eq.lesson&select=schedule_id,period_label,slot_no,topic,chapter,schedule:lesson_schedules(class_name,subject_part,hidden,term:terms(calendar:term_calendars(group_id)))&limit=2000`,
+    'GET', null, _TH);
+  if (!Array.isArray(items) || !items.length) return;
+  let groups = new Set();
+  if (who && who.role === 'student') {
+    const mem = await sb(`student_group_members?student_id=eq.${encodeURIComponent(who.id)}&select=group_id`, 'GET', null, _TH);
+    groups = new Set((Array.isArray(mem) ? mem : []).map(m => m.group_id));
+  }
+  const marks = await sb(`lesson_taught_marks?class_date=eq.${date}&status=eq.confirmed&select=schedule_id,period_label`, 'GET', null, _TH);
+  const taught = new Set((Array.isArray(marks) ? marks : []).map(m => `${m.schedule_id}|${m.period_label}`));
+  for (const slot of slots) {
+    const pk = ROUTINE_SLOT_PERIOD_KEY[slot.period_label] || slot.period_label;
+    if (!routine[pk] || routine[pk].subject !== (slot.subject || '')) continue;
+    const parts = String(slot.subject || '').split('/').map(x => x.trim()).filter(Boolean);
+    const found = [];
+    for (const part of parts.length ? parts : ['']) {
+      const mine = items.filter(i => i.period_label === slot.period_label && i.schedule && !i.schedule.hidden && i.schedule.class_name === slot.class_name && _lessonKey(i.schedule.subject_part) === _lessonKey(part));
+      const gid = i => i.schedule.term && i.schedule.term.calendar ? i.schedule.term.calendar.group_id : null;
+      const grp = mine.filter(i => gid(i) && groups.has(gid(i))), cls = mine.filter(i => !gid(i));
+      (grp.length ? grp : cls).sort((a, b) => a.slot_no - b.slot_no).forEach(i => found.push({ part: parts.length > 1 ? part : '', topic: i.topic || '', chapter: i.chapter || '', taught: taught.has(`${i.schedule_id}|${i.period_label}`) }));
+    }
+    if (found.length) routine[pk].lessons = found;
+  }
+}
+
 // ── Routine sheet helpers (shared by get_class_routine + get_teacher_schedule) ──
 // Both actions read one of two tabs on the same sheet: "Selected" (today's
 // live/adjusted copy, single day) or "Classes" (the static weekly master,
@@ -3011,7 +3052,13 @@ export async function POST(req) {
         routine[periodKey] = { subject: slot.subject || '', teacher: display, originalTeacher: display, isAdjusted: false };
       }
 
-      return NextResponse.json({ result: 'success', routine, meta: { source: 'routine_slots', weekday: targetWeekday } });
+      // The lesson planned for each class on that date (Lesson Distribution in the teachers' portal).
+      // A lesson is shown only when its plan is not hidden. A student in a student group sees the
+      // group's plan for a subject when it has one, otherwise the class plan.
+      const lessonDate = _routineDate(payload.date, weekday);
+      try { await _attachLessons(routine, slots, lessonDate, who); } catch (e) { /* the routine still shows without lessons */ }
+
+      return NextResponse.json({ result: 'success', routine, meta: { source: 'routine_slots', weekday: targetWeekday, date: lessonDate } });
     } catch (e) {
       return NextResponse.json({ result: 'error', message: 'Routine lookup failed: ' + e.message });
     }
