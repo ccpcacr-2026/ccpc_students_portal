@@ -6096,7 +6096,6 @@
                             <p class="fw-800 mb-0 small">${_escHtml(p.subject || 'Exam')}</p>
                             <p class="text-muted mb-0" style="font-size:12px">${_escHtml(day(p.date))}${p.time ? ' · ' + _escHtml(p.time) : ''}${p.periods && p.periods.length ? ' · ' + _escHtml(p.periods.join(', ')) : ''}</p>
                         </div>${p.room ? `<span class="badge bg-primary-subtle text-primary rounded-pill">Room ${_escHtml(p.room)}</span>` : ''}</div>
-                        ${p.invigilators && p.invigilators.length ? `<p class="mb-0 mt-1" style="font-size:12px"><span class="fw-800 text-muted">Invigilators:</span> ${p.invigilators.map(i => _escHtml(i.name)).join(', ')}</p>` : ''}
                         ${p.note ? `<p class="text-muted mb-0" style="font-size:12px">${_escHtml(p.note)}</p>` : ''}
                     </div>`).join('')}
                 </div></div>`;

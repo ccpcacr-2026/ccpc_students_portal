@@ -3238,7 +3238,7 @@ export async function POST(req) {
     return NextResponse.json({ result: 'success', announcements: visible });
   }
 
-  // The exam routine published by the Exam Committee for this student's class: papers, the room and seat, and who invigilates.
+  // The exam routine published by the Exam Committee for this student's class: papers, the room and seat. Invigilators are never shown to students.
   if (action === 'get_exam_routine') {
     const TS = { 'Accept-Profile': 'teacher_staff', 'Content-Profile': 'teacher_staff' };
     const student = await sb(`students_data?student_id=eq.${encodeURIComponent(payload.student_id)}&select=class,section,roll`);
@@ -3254,24 +3254,15 @@ export async function POST(req) {
       const sec = flat(section);
       return !suffix || !sec || suffix.startsWith(sec) || sec.startsWith(suffix);
     };
-    const [papers, duties, seats] = await Promise.all([
+    const [papers, seats] = await Promise.all([
       sb(`exam_routine_papers?set_id=in.(${ids.join(',')})&order=exam_date.asc&select=class_name,exam_date,periods,time_text,subject,room,note&limit=3000`, 'GET', null, TS),
-      sb(`exam_invigilation?set_id=in.(${ids.join(',')})&select=exam_date,periods,room,class_name,teacher_shortname,teacher_name,time_text&limit=3000`, 'GET', null, TS),
       roll ? sb(`exam_seat_plan?set_id=in.(${ids.join(',')})&or=(roll.eq.${encodeURIComponent(String(roll).trim())},roll.eq.${encodeURIComponent(String(roll).trim().replace(/^0+/, ''))})&select=class_name,roll,room,seat_no&limit=50`, 'GET', null, TS) : [],
     ]);
     const seat = (Array.isArray(seats) ? seats : []).find(x => mine(x.class_name)) || null;
-    const overlap = (a, b) => !(a || []).length || !(b || []).length || a.some(x => b.includes(x));
-    const dutyList = Array.isArray(duties) ? duties : [];
-    const list = (Array.isArray(papers) ? papers : []).filter(x => mine(x.class_name)).map(x => {
-      const room = x.room || (seat && seat.room) || '';
-      const date = String(x.exam_date).slice(0, 10);
-      const inv = dutyList.filter(d => String(d.exam_date).slice(0, 10) === date && overlap(d.periods, x.periods)
-        && ((d.class_name && mine(d.class_name)) || (room && d.room && flat(d.room) === flat(room))))
-        .map(d => ({ name: d.teacher_name || d.teacher_shortname, room: d.room || '' }));
-      const seen = new Set();
-      return { date, periods: x.periods || [], time: x.time_text || '', subject: x.subject || '', room, note: x.note || '',
-        invigilators: inv.filter(i => !seen.has(i.name) && seen.add(i.name)) };
-    });
+    const list = (Array.isArray(papers) ? papers : []).filter(x => mine(x.class_name)).map(x => ({
+      date: String(x.exam_date).slice(0, 10), periods: x.periods || [], time: x.time_text || '', subject: x.subject || '',
+      room: x.room || (seat && seat.room) || '', note: x.note || '',
+    }));
     return NextResponse.json({ result: 'success', name: sets[0].name, papers: list, seat: seat ? { room: seat.room || '', seat_no: seat.seat_no || '' } : null });
   }
 
