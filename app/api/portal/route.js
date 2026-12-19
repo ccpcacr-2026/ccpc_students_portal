@@ -3241,8 +3241,8 @@ export async function POST(req) {
   // The exam routine published by the Exam Committee for this student's class: papers, the room and seat. Invigilators are never shown to students.
   if (action === 'get_exam_routine') {
     const TS = { 'Accept-Profile': 'teacher_staff', 'Content-Profile': 'teacher_staff' };
-    const student = await sb(`students_data?student_id=eq.${encodeURIComponent(payload.student_id)}&select=class,section,roll`);
-    const { class: klass, section, roll } = (Array.isArray(student) && student[0]) || {};
+    const student = await sb(`students_data?student_id=eq.${encodeURIComponent(payload.student_id)}&select=class,section`);
+    const { class: klass, section } = (Array.isArray(student) && student[0]) || {};
     if (!klass) return NextResponse.json({ result: 'success', papers: [], seat: null });
     const sets = await sb('exam_routine_sets?active=eq.true&select=id,name', 'GET', null, TS);
     const ids = (Array.isArray(sets) ? sets : []).map(x => x.id);
@@ -3254,11 +3254,18 @@ export async function POST(req) {
       const sec = flat(section);
       return !suffix || !sec || suffix.startsWith(sec) || sec.startsWith(suffix);
     };
-    const [papers, seats] = await Promise.all([
-      sb(`exam_routine_papers?set_id=in.(${ids.join(',')})&order=exam_date.asc&select=class_name,exam_date,periods,time_text,subject,room,note&limit=3000`, 'GET', null, TS),
-      roll ? sb(`exam_seat_plan?set_id=in.(${ids.join(',')})&or=(roll.eq.${encodeURIComponent(String(roll).trim())},roll.eq.${encodeURIComponent(String(roll).trim().replace(/^0+/, ''))})&select=class_name,roll,room,seat_no&limit=50`, 'GET', null, TS) : [],
-    ]);
-    const seat = (Array.isArray(seats) ? seats : []).find(x => mine(x.class_name)) || null;
+    const papers = await sb(`exam_routine_papers?set_id=in.(${ids.join(',')})&order=exam_date.asc&select=class_name,exam_date,periods,time_text,subject,room,note&limit=3000`, 'GET', null, TS);
+    // My seat comes from the seat allocation of the Exam Committee (exam.exam_seat_assignments + the shared room list).
+    let seat = null;
+    try {
+      const asg = await sb(`exam_seat_assignments?student_id=eq.${encodeURIComponent(payload.student_id)}&select=exam_id,room_id,seat_no&order=exam_id.desc&limit=5`, 'GET', null, { 'Accept-Profile': 'exam', 'Content-Profile': 'exam' });
+      const a = Array.isArray(asg) && asg[0];
+      if (a) {
+        const live = await sb(`exams?id=eq.${a.exam_id}&is_archived=eq.false&select=id`, 'GET', null, { 'Accept-Profile': 'exam', 'Content-Profile': 'exam' });
+        const room = Array.isArray(live) && live.length ? await sb(`rooms?id=eq.${a.room_id}&select=name`, 'GET', null, { 'Accept-Profile': 'inventory', 'Content-Profile': 'inventory' }) : null;
+        if (room && Array.isArray(room) && room[0]) seat = { room: room[0].name, seat_no: a.seat_no };
+      }
+    } catch { /* no seat shown */ }
     const list = (Array.isArray(papers) ? papers : []).filter(x => mine(x.class_name)).map(x => ({
       date: String(x.exam_date).slice(0, 10), periods: x.periods || [], time: x.time_text || '', subject: x.subject || '',
       room: x.room || (seat && seat.room) || '', note: x.note || '',
