@@ -3295,6 +3295,17 @@ export async function POST(req) {
     (Array.isArray(manual) ? manual : []).filter(e => !(e.audience && Array.isArray(e.audience.sections)) || e.audience.sections.includes(mySection)).forEach(e => events.push({
       id: `manual:${e.id}`, title: e.title, description: e.audience && Array.isArray(e.audience.sections) ? null : e.description, date: e.event_date, end_date: e.end_date, type: e.event_type,
     }));
+    // The papers of my class from the published exam routine appear as exam days.
+    try {
+      const TSH = { 'Accept-Profile': 'teacher_staff', 'Content-Profile': 'teacher_staff' };
+      const sets = await sb('exam_routine_sets?active=eq.true&select=id', 'GET', null, TSH);
+      if (Array.isArray(sets) && sets.length && klass) {
+        const pp = await sb(`exam_routine_papers?set_id=in.(${sets.map(x => x.id).join(',')})&exam_date=gte.${from_date}&exam_date=lte.${to_date}&select=id,class_name,exam_date,subject,time_text`, 'GET', null, TSH);
+        (Array.isArray(pp) ? pp : []).filter(x => studentClassOf(x.class_name).toLowerCase() === studentClassOf(klass).toLowerCase()).forEach(x => events.push({
+          id: `exampaper:${x.id}`, title: `Exam: ${x.subject || 'paper'}`, description: x.time_text || null, date: String(x.exam_date).slice(0, 10), end_date: null, type: 'exam',
+        }));
+      }
+    } catch { /* the calendar still works without them */ }
     (Array.isArray(homework) ? homework : []).forEach(e => {
       const a = e.audience || {};
       const mine = a.mode === 'students'
