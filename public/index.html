@@ -6143,7 +6143,7 @@
                                 <span class="badge bg-${CAL_TYPE_COLOR[e.type] || 'secondary'}-subtle text-${CAL_TYPE_COLOR[e.type] || 'secondary'} rounded-pill" style="width:8px;height:8px;padding:0;"></span>
                                 <div class="flex-grow-1 min-w-0">
                                   <p class="fw-800 mb-0 small">${_escHtml(e.title)}</p>
-                                  <p class="text-muted mb-0" style="font-size:11px">${_calFmtDate(e.date)}</p>
+                                  <p class="text-muted mb-0" style="font-size:11px">${_calFmtDate(e.date)}${e.end_date && e.end_date > e.date ? ' – ' + _calFmtDate(e.end_date) : ''}${e.end_date && e.date <= from && e.end_date >= from ? ' · <span class="text-success fw-800">Running now</span>' : ''}</p>
                                 </div>
                               </div>
                             </div>`).join('');
