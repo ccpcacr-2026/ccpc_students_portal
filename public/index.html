@@ -5453,6 +5453,7 @@
                 const dashPane = document.createElement('div');
                 dashPane.className = 'tab-pane active'; dashPane.id = 'dashboard-content';
                 dashPane.innerHTML = `<div class="ccpc-page">
+                    <div id="dashExam"></div>
                     <div id="dashUpcoming" class="mb-3"><div class="text-center text-muted small py-4">Loading…</div></div>
                     <div id="dashAnnouncements"></div>
                 </div>`;
@@ -6076,6 +6077,32 @@
             holiday: 'danger', programme: 'primary', exam: 'warning',
             homework: 'info', announcement: 'success', other: 'secondary',
         };
+        // The exam routine of my class: when, which room and seat, and who invigilates (published by the Exam Committee).
+        async function _stuLoadExam() {
+            const host = document.getElementById('dashExam');
+            if (!host || !loggedInStudent || !loggedInStudent.student_id) return;
+            try {
+                const res = await portalFetch('get_exam_routine', { student_id: loggedInStudent.student_id });
+                if (!res || res.result !== 'success' || !res.papers || !res.papers.length) { host.innerHTML = ''; return; }
+                const today = new Date(Date.now() + 6 * 3600e3).toISOString().slice(0, 10);
+                const day = iso => new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+                const rows = res.papers.filter(p => p.date >= today);
+                const shown = rows.length ? rows : res.papers.slice(-3);
+                host.innerHTML = `<div class="card shadow-sm border-0 rounded-4 mb-3"><div class="card-body p-3">
+                    <p class="fw-800 mb-1" style="font-size:1rem">${_escHtml(res.name || 'Exam routine')}</p>
+                    ${res.seat && (res.seat.room || res.seat.seat_no) ? `<p class="mb-2 small fw-800 text-primary">Your seat: ${res.seat.room ? 'Room ' + _escHtml(res.seat.room) : ''}${res.seat.room && res.seat.seat_no ? ' · ' : ''}${res.seat.seat_no ? 'Seat ' + _escHtml(res.seat.seat_no) : ''}</p>` : ''}
+                    ${shown.map(p => `<div class="border-top pt-2 mt-2">
+                        <div class="d-flex align-items-start gap-2"><div class="flex-grow-1 min-w-0">
+                            <p class="fw-800 mb-0 small">${_escHtml(p.subject || 'Exam')}</p>
+                            <p class="text-muted mb-0" style="font-size:12px">${_escHtml(day(p.date))}${p.time ? ' · ' + _escHtml(p.time) : ''}${p.periods && p.periods.length ? ' · ' + _escHtml(p.periods.join(', ')) : ''}</p>
+                        </div>${p.room ? `<span class="badge bg-primary-subtle text-primary rounded-pill">Room ${_escHtml(p.room)}</span>` : ''}</div>
+                        ${p.invigilators && p.invigilators.length ? `<p class="mb-0 mt-1" style="font-size:12px"><span class="fw-800 text-muted">Invigilators:</span> ${p.invigilators.map(i => _escHtml(i.name)).join(', ')}</p>` : ''}
+                        ${p.note ? `<p class="text-muted mb-0" style="font-size:12px">${_escHtml(p.note)}</p>` : ''}
+                    </div>`).join('')}
+                </div></div>`;
+            } catch (e) { host.innerHTML = ''; }
+        }
+
         function _calFmtDate(iso) {
             const d = new Date(iso + 'T00:00:00');
             return d.toLocaleDateString('en-BD', { month: 'short', day: 'numeric' });
@@ -6121,6 +6148,7 @@
             });
         }
         async function loadStudentDashboard() {
+            _stuLoadExam();
             const upcomingHost = document.getElementById('dashUpcoming');
             const annHost = document.getElementById('dashAnnouncements');
             if (!loggedInStudent || !loggedInStudent.student_id) return;
