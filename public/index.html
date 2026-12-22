@@ -3687,11 +3687,80 @@
         // authored free text could contain a quote or apostrophe that would
         // break out of the attribute (same reasoning as this session's other
         // onclick-quoting fixes elsewhere in this app).
+        // ── Phone alerts (web push): this phone agrees to receive notifications and messages ──
+        // Server: app/api/push/route.js (this phone's pass); the sender runs in ccpc-teachers (lib/push-dispatcher.mjs).
+        // The browser asks permission only after a tap, so the button is the only way in.
+        const _pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+        const _pushNative = () => !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+        const _pushIOSBrowser = () => /iphone|ipad|ipod/i.test(navigator.userAgent) && !navigator.standalone && !(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+        function _pushKey(b64) {
+            const raw = atob((b64 + '='.repeat((4 - b64.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/'));
+            return Uint8Array.from(raw, c => c.charCodeAt(0));
+        }
+        async function _pushApi(action, extra) {
+            const r = await fetch('/api/push', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ action, token: window._quizToken || '' }, extra || {})) });
+            const j = await r.json().catch(() => null);
+            if (!j || j.result !== 'success') throw new Error((j && j.message) || 'Could not reach the server.');
+            return j;
+        }
+        async function _pushThisPhone() {
+            if (!_pushSupported()) return null;
+            const reg = await navigator.serviceWorker.getRegistration();
+            return reg ? reg.pushManager.getSubscription() : null;
+        }
+        async function _pushRender() {
+            const box = document.getElementById('pushCard');
+            if (!box) return;
+            const card = (msg, buttons, tone) => `<div class="d-flex flex-wrap align-items-center gap-3 p-3 mt-3" style="border-radius:16px;border:1px solid ${tone || 'var(--p-line, #e2e8f0)'};background:var(--p-surface, #fff)">
+                <i class="bi bi-phone-fill" style="font-size:20px;color:var(--p-primary)"></i>
+                <div class="flex-grow-1" style="min-width:200px"><div class="fw-bold">Alerts on this phone</div><div class="small" style="color:var(--p-ink-dim)">${msg}</div></div>${buttons || ''}</div>`;
+            const btn = (label, fn, solid) => `<button type="button" class="btn btn-sm" onclick="${fn}()" style="border-radius:12px;font-weight:700;${solid ? 'background:var(--p-primary);color:var(--p-surface);border:none' : 'background:transparent;border:1px solid var(--p-line, #cbd5e1)'}">${label}</button>`;
+            if (_pushNative()) box.innerHTML = card('Phone alerts work in the browser version. Open the portal in Chrome and add it to your home screen.');
+            else if (_pushIOSBrowser()) box.innerHTML = card('On iPhone, first add this portal to your Home Screen (Share, then Add to Home Screen), open it from there, then come back here to turn alerts on.');
+            else if (!_pushSupported()) box.innerHTML = card('This browser cannot show phone alerts. Use Chrome on Android, or Safari on iPhone with the app added to the Home Screen.');
+            else if (Notification.permission === 'denied') box.innerHTML = card('Alerts are blocked for this site in the browser settings. Allow notifications for this site, then reload this page.', '', '#f59e0b');
+            else {
+                let on = false;
+                try { on = !!(await _pushThisPhone()) && Notification.permission === 'granted'; } catch (e) { on = false; }
+                box.innerHTML = on
+                    ? card('On. New notifications and messages will reach this phone even when the app is closed.', `<div class="d-flex gap-2">${btn('Send a test', '_pushTest')}${btn('Turn off', '_pushToggle')}</div>`)
+                    : card('Get new notifications and messages on this phone, even when the app is closed.', btn('Turn on alerts', '_pushToggle', true));
+            }
+        }
+        async function _pushToggle() {
+            try {
+                const existing = await _pushThisPhone();
+                if (existing) {
+                    const endpoint = existing.endpoint;
+                    await existing.unsubscribe();
+                    await _pushApi('unsubscribe', { endpoint });
+                    showToast('Alerts are off on this phone.', 'info');
+                } else {
+                    const perm = await Notification.requestPermission();
+                    if (perm !== 'granted') { showToast('Alerts were not allowed on this phone.', 'error'); return _pushRender(); }
+                    const reg = await navigator.serviceWorker.ready;
+                    const { publicKey } = await _pushApi('key');
+                    const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: _pushKey(publicKey) });
+                    await _pushApi('subscribe', { subscription: sub.toJSON() });
+                    showToast('Alerts are on. Sending a test…', 'success');
+                    await _pushApi('test');
+                }
+            } catch (e) {
+                showToast((e && e.message) || 'Could not change phone alerts.', 'error');
+            }
+            _pushRender();
+        }
+        async function _pushTest() {
+            try { await _pushApi('test'); showToast('Test sent. It should arrive in a few seconds.', 'success'); }
+            catch (e) { showToast((e && e.message) || 'Could not send the test.', 'error'); }
+        }
+
         let _notifList = [];
         async function loadStudentNotifications() {
             const sid = cantSid();
             const el = document.getElementById('notifications-list');
             if (!sid || !el) return;
+            _pushRender();
             el.innerHTML = '<p class="text-center py-5" style="color:var(--p-ink-dim)">Loading…</p>';
             try {
                 const r = await portalFetch('get_student_notifications', { student_id: sid });
@@ -5516,6 +5585,7 @@
                         </div>
                         <button class="btn btn-sm" onclick="markAllNotificationsRead()" style="border-radius:12px;background:var(--p-primary);color:var(--p-surface);border:none;padding:8px 14px;font-weight:800;font-size:0.75rem;white-space:nowrap">Mark all read</button>
                     </div>
+                    <div id="pushCard"></div>
                     <div id="notifications-list" class="mt-3"><p class="text-center py-5" style="color:var(--p-ink-dim)">Loading…</p></div>`;
                 if(content) content.appendChild(notifPane);
 
