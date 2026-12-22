@@ -4,7 +4,10 @@
 // locks the student, so a double tap cannot spend the same Gyanix twice. Rules the two apps share:
 // lib/shop-core.mjs. Tables and functions: migration_rewards.sql in ccpc-teachers.
 import { NextResponse } from 'next/server';
-import { verifyQuizToken } from '../../../lib/quiz-token.mjs';
+import { verifyStudyToken } from '../../../lib/quiz-token.mjs';
+
+// Preview (a teacher or the Principal looking at a student's shop) is read only.
+const PREVIEW_READ = new Set(['shop', 'balance']);
 import * as S from '../../../lib/shop-core.mjs';
 import { starSet, STAR_COLUMNS } from '../../../lib/xp-core.mjs';
 
@@ -189,9 +192,10 @@ export async function POST(req) {
   const { action, token, payload = {} } = body || {};
   if (!Object.prototype.hasOwnProperty.call(actions, action)) return NextResponse.json({ result: 'error', message: 'Unknown action.' }, { status: 400 });
   try {
-    const student = verifyQuizToken(token);
-    if (!student) return NextResponse.json({ result: 'error', message: 'Please sign in again.', code: 'reauth' }, { status: 401 });
-    return NextResponse.json({ result: 'success', ...(await actions[action](student, payload || {})) });
+    const pass = verifyStudyToken(token);
+    if (!pass) return NextResponse.json({ result: 'error', message: 'Please sign in again.', code: 'reauth' }, { status: 401 });
+    if (pass.preview && !PREVIEW_READ.has(action)) return NextResponse.json({ result: 'error', message: 'Preview only: nothing is saved.' }, { status: 400 });
+    return NextResponse.json({ result: 'success', ...(await actions[action](pass.id, payload || {})) });
   } catch (e) {
     if (e instanceof Refusal) return NextResponse.json({ result: 'error', message: e.message, code: e.code }, { status: e.status });
     console.error('shop', action, e);

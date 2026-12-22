@@ -2,6 +2,7 @@ import { studentClassOf } from '../../../lib/exam-match.mjs';
 import { NextResponse } from 'next/server';
 import { signQuizToken } from '../../../lib/quiz-token.mjs';
 import { signViewAs, verifyViewAs } from '../../../lib/viewas-token.mjs';
+import { signPreviewToken } from '../../../lib/quiz-token.mjs';
 import { checkAccess, sessionFrom, signAdminToken } from '../../../lib/portal-guard.mjs';
 
 const SB_URL = process.env.SUPABASE_URL;
@@ -1404,6 +1405,16 @@ export async function POST(req) {
     if (!Array.isArray(rows) || !rows.length) return NextResponse.json({ result: 'error', message: 'Student not found.' });
     const studentData = rows[0];
     delete studentData.pin; // a credential: never sent to the browser
+    if (v.scope === 'study') {
+      // A teacher or the Principal looking at this student's Study Zone: only what the Study Zone needs, a view-only
+      // pass that opens nothing else, and no way to switch to editing.
+      const slim = { student_id: studentData.student_id, student_name: studentData.student_name, class: studentData.class, section: studentData.section, roll: studentData.roll, group: studentData.group, version: studentData.version, session: studentData.session, photo: studentData.photo, gender: studentData.gender };
+      return NextResponse.json({
+        result: 'success', data: slim, existingInfo: null, submittedBefore: false,
+        quiz_token: signPreviewToken(studentData.student_id), mode: 'view', scope: 'study', log: v.log,
+        refresh: signViewAs({ student: v.student, admin: v.admin, mode: 'view', log: v.log, ttl: 8 * 60 * 60 * 1000, scope: 'study' }),
+      });
+    }
     studentData.class_teacher_name = await _getClassTeacherName(studentData.class, studentData.section, studentData);
     const subRows = await sb(`portal_submissions?student_id=eq.${encodeURIComponent(v.student)}&tab_name=eq.info`);
     const existingInfo = (subRows && !subRows.error && subRows[0]) ? subRows[0].data : null;

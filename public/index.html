@@ -2120,6 +2120,7 @@
                             loggedInStudent = { student_id: res.data.student_id, phone_number: '', _loginPhone: '', role: 'student', viewAs: true };
                             window.CCPCViewAs.begin(res);
                             showForm(res);
+                            if (res.scope === 'study') { try { switchTab('quizzes'); } catch (_) { /* tab not ready */ } }
                         } else {
                             alert((res && res.message) || 'This link has expired. Open it again from Administration > View as user.');
                             resetUI();
@@ -5251,6 +5252,8 @@
         // ever address reliably. Group Forms don't need it: their id (gf-${
         // f.id}) is already stable. See _tryRestorePendingTab.
         function addNav(id, name, icon, active = false, matchName) {
+            // A Study Zone preview (a teacher or the Principal looking at one student's Study Zone) shows nothing else.
+            if (window.CCPCViewAs && CCPCViewAs.scope && CCPCViewAs.scope() === 'study' && id !== 'quizzes') return;
             const sidebar = document.getElementById('sidebar-items');
             const bottom = document.getElementById('bottom-nav-container');
 
@@ -5417,8 +5420,7 @@
                 addNav('student-forum', 'Forum', 'bi-chat-square-text-fill');
                 addNav('student-messages', 'Messages', 'bi-envelope-fill');
                 addNav('accounts', 'Accounts', 'bi-people-fill');
-                _refreshNotificationBadge();
-                _refreshMessageBadge();
+                if (!(window.CCPCViewAs && CCPCViewAs.scope && CCPCViewAs.scope() === 'study')) { _refreshNotificationBadge(); _refreshMessageBadge(); }
                 if (window.CCPCArena) CCPCArena.reset();
                 if (window.CCPCShop) CCPCShop.reset();
                 if (window.CCPCStudy) CCPCStudy.reset();
@@ -5461,7 +5463,7 @@
                     <div id="dashAnnouncements"></div>
                 </div>`;
                 if (content) content.appendChild(dashPane);
-                loadStudentDashboard();
+                if (!(window.CCPCViewAs && CCPCViewAs.scope && CCPCViewAs.scope() === 'study')) loadStudentDashboard();
 
                 const quizPane = document.createElement('div');
                 quizPane.className = 'tab-pane'; quizPane.id = 'quizzes-content';

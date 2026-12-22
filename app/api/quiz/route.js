@@ -4,7 +4,10 @@
 // this file only through feedback and review, as the quiz settings allow.
 import { NextResponse } from 'next/server';
 import * as Q from '../../../lib/quiz-core.mjs';
-import { verifyQuizToken } from '../../../lib/quiz-token.mjs';
+import { verifyStudyToken } from '../../../lib/quiz-token.mjs';
+
+// Preview (a teacher or the Principal looking at a student's quizzes) is read only, and a quiz is not opened.
+const PREVIEW_READ = new Set(['get_my_quizzes', 'get_quiz_result', 'get_quiz_leaderboard', 'get_my_quiz_profile']);
 import { levelFor } from '../../../lib/xp-core.mjs';
 
 export const dynamic = 'force-dynamic';
@@ -440,7 +443,7 @@ const ACTIONS = {
     });
 
     const seen = mine.filter(z => Q.windowState(z, now) !== 'closed');
-    if (seen.length) {
+    if (seen.length && !student.preview) {
       await sb('quiz_views?on_conflict=quiz_id,student_id', {
         method: 'POST', prefer: 'resolution=ignore-duplicates,return=minimal',
         body: seen.map(z => ({ quiz_id: z.id, student_id: student.student_id, first_listed_at: iso(now) })),
@@ -693,9 +696,11 @@ export async function POST(req) {
     const { action, token, payload = {} } = await req.json().catch(() => ({}));
     const handler = Object.prototype.hasOwnProperty.call(ACTIONS, action) ? ACTIONS[action] : null;
     if (!handler) throw new QuizError('Unknown action.');
-    const studentId = verifyQuizToken(token);
-    if (!studentId) throw new QuizError('Please sign in again.', 401, 'reauth');
-    const student = await loadStudent(studentId);
+    const pass = verifyStudyToken(token);
+    if (!pass) throw new QuizError('Please sign in again.', 401, 'reauth');
+    if (pass.preview && !PREVIEW_READ.has(action)) throw new QuizError('Preview only: nothing is saved.', 400);
+    const student = await loadStudent(pass.id);
+    if (pass.preview) student.preview = true;
     return NextResponse.json({ result: 'success', ...(await handler(payload || {}, student)) });
   } catch (err) {
     if (err instanceof QuizError) return NextResponse.json({ result: 'error', message: err.message, code: err.code }, { status: err.status });

@@ -17,7 +17,7 @@
   try { saved = JSON.parse(sessionStorage.getItem(KEY) || 'null'); } catch (_) { saved = null; }
   if (urlTicket) saved = null;   // a fresh ticket replaces whatever this tab had before
   const active = !!(urlTicket || (saved && saved.refresh));
-  if (!active) { window.CCPCViewAs = { ticket: () => null, begin() {}, active: () => false }; return; }
+  if (!active) { window.CCPCViewAs = { ticket: () => null, begin() {}, active: () => false, scope: () => '' }; return; }
 
   // The saved student sign-in lives in localStorage, shared by every tab of this site.
   // Hide it from this tab and never write to it, so the Admin's own browser is untouched.
@@ -32,7 +32,7 @@
   let state = null;   // { mode, log, name, id, refresh }
   let bannerTimer = 0;
   const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const persist = () => { try { sessionStorage.setItem(KEY, JSON.stringify({ refresh: state.refresh, mode: state.mode, log: state.log, name: state.name })); } catch (_) { /* ignore */ } };
+  const persist = () => { try { sessionStorage.setItem(KEY, JSON.stringify({ refresh: state.refresh, mode: state.mode, log: state.log, name: state.name, scope: state.scope || '' })); } catch (_) { /* ignore */ } };
 
   // ── view-only guard ──────────────────────────────────────────────────────
   const READ_ACTIONS = new Set('boot unread one comments profile club_targets card_decks card_form card_search cards history library my_cards my_materials status xp_total canteen_active_orders canteen_history canteen_menu balance shop arena rivals standings duel viewas_login viewas_end'.split(' '));
@@ -70,6 +70,8 @@
       if (same && path === '/api/feed' && (name === 'seen' || name === 'views' || name === 'shared')) return Promise.resolve(new Response('{"result":"success"}', { status: 200, headers: { 'Content-Type': 'application/json' } }));
       if (name === 'study_beat') return deny('Study time is not counted while viewing as a student.', name);
       if (state.mode === 'edit') return realFetch(input, init);
+      // Study Zone preview: the server only lets these four routes read for a preview pass, so let them through.
+      if (state.scope === 'study' && same && /^\/api\/(study|quiz|challenge|shop)$/.test(path)) return realFetch(input, init);
       if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return realFetch(input, init);
       if (!same) return deny('Saving is blocked in View only mode. Press "Switch to Edit" to allow it.', 'upload');
       if (body && isRead(name)) return realFetch(input, init);
@@ -93,10 +95,10 @@
     const edit = state.mode === 'edit';
     b.style.background = edit ? '#b91c1c' : '#b45309';
     b.innerHTML =
-      '<span style="font-weight:900;letter-spacing:.04em;text-transform:uppercase;font-size:10px;background:rgba(255,255,255,.2);border-radius:99px;padding:3px 8px;flex:none">' + (edit ? 'Editing' : 'View only') + '</span>' +
-      '<span class="vas-t">' + (edit ? 'Acting as ' : 'Viewing as ') + '<b>' + esc(state.name) + '</b> · ' + esc(state.id) + '</span>' +
+      '<span style="font-weight:900;letter-spacing:.04em;text-transform:uppercase;font-size:10px;background:rgba(255,255,255,.2);border-radius:99px;padding:3px 8px;flex:none">' + (edit ? 'Editing' : (state.scope === 'study' ? 'Study Zone preview' : 'View only')) + '</span>' +
+      '<span class="vas-t">' + (edit ? 'Acting as ' : (state.scope === 'study' ? 'Study Zone as ' : 'Viewing as ')) + '<b>' + esc(state.name) + '</b> · ' + esc(state.id) + '</span>' +
       '<span id="vas-msg" class="vas-m" style="opacity:0;transition:opacity .4s;font-weight:600;max-width:36vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span>' +
-      (edit ? '<button type="button" data-vas="view" style="background:rgba(255,255,255,.22);color:#fff">View only</button>' : '<button type="button" data-vas="edit" style="background:rgba(255,255,255,.22);color:#fff">Switch to Edit</button>') +
+      (edit ? '<button type="button" data-vas="view" style="background:rgba(255,255,255,.22);color:#fff">View only</button>' : (state.scope === 'study' ? '' : '<button type="button" data-vas="edit" style="background:rgba(255,255,255,.22);color:#fff">Switch to Edit</button>')) +
       '<button type="button" data-vas="exit" style="background:#fff;color:#7c2d12">Exit</button>';
     b.querySelectorAll('button').forEach(x => x.addEventListener('click', onClick));
   }
@@ -138,13 +140,16 @@
 
   window.CCPCViewAs = {
     active: () => true,
+    // 'study' when a teacher or the Principal is only previewing this student's Study Zone
+    scope: () => (state && state.scope) || (saved && saved.scope) || '',
     // index.html: the ticket to exchange (from the link, or this tab's saved refresh ticket)
     ticket: () => urlTicket || (saved && saved.refresh) || null,
     // index.html: the student's data arrived. Start the guard and banner.
     begin(reply) {
       let mode = reply.mode === 'edit' ? 'edit' : 'view';
       if (!urlTicket && saved && saved.mode === 'view') mode = 'view';   // "View only" chosen earlier in this tab sticks
-      state = { mode, log: reply.log, refresh: reply.refresh, name: (reply.data && reply.data.student_name) || '', id: (reply.data && reply.data.student_id) || '' };
+      if (reply.scope === 'study') mode = 'view';
+      state = { scope: reply.scope === 'study' ? 'study' : '', mode, log: reply.log, refresh: reply.refresh, name: (reply.data && reply.data.student_name) || '', id: (reply.data && reply.data.student_id) || '' };
       persist();
       drawBanner();
       clearInterval(bannerTimer);

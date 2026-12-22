@@ -3,7 +3,10 @@
 // the request body. XP rules and the study clock are in the database
 // (migration_study_*.sql in ccpc-teachers).
 import { NextResponse } from 'next/server';
-import { verifyQuizToken } from '../../../lib/quiz-token.mjs';
+import { verifyStudyToken } from '../../../lib/quiz-token.mjs';
+
+// A teacher or the Principal previewing a student's Study Zone may only read, and must not move the student's XP or study time.
+const PREVIEW_READ = new Set(['xp_total', 'history', 'status', 'get_xp', 'get_ranks', 'get_winners', 'my_cards', 'card_decks', 'card_search', 'cards', 'get_version', 'library', 'my_materials']);
 import { levelFor, levelsFor, starSet, STAR_COLUMNS, decorateBoard } from '../../../lib/xp-core.mjs';
 import { cleanStarGyanix } from '../../../lib/shop-core.mjs';
 import { parseMediaUrl, versionOf, studentVersion } from '../../../lib/quiz-core.mjs';
@@ -729,9 +732,10 @@ export async function POST(req) {
     return NextResponse.json({ result: 'error', message: 'Unknown action.' }, { status: 400 });
   }
   try {
-    const student = verifyQuizToken(token);
-    if (!student) return NextResponse.json({ result: 'error', message: 'Please sign in again.', code: 'reauth' }, { status: 401 });
-    return NextResponse.json({ result: 'success', ...(await actions[action](student, payload || {})) });
+    const pass = verifyStudyToken(token);
+    if (!pass) return NextResponse.json({ result: 'error', message: 'Please sign in again.', code: 'reauth' }, { status: 401 });
+    if (pass.preview && !PREVIEW_READ.has(action)) return NextResponse.json({ result: 'error', message: 'Preview only: nothing is saved.' }, { status: 400 });
+    return NextResponse.json({ result: 'success', ...(await actions[action](pass.id, payload || {})) });
   } catch (e) {
     if (e instanceof Refusal) return NextResponse.json({ result: 'error', message: e.message }, { status: 400 });
     console.error('study', action, e);

@@ -5,7 +5,10 @@
 // result; the rules are in lib/challenge-core.mjs and lib/challenge-settle.mjs (shared with ccpc-teachers).
 // Tables: migration_challenges.sql in ccpc-teachers.
 import { NextResponse } from 'next/server';
-import { verifyQuizToken } from '../../../lib/quiz-token.mjs';
+import { verifyStudyToken } from '../../../lib/quiz-token.mjs';
+
+// Preview (a teacher or the Principal looking at a student's challenges) is read only.
+const PREVIEW_READ = new Set(['arena', 'rivals', 'duel', 'standings']);
 import * as Q from '../../../lib/quiz-core.mjs';
 import * as C from '../../../lib/challenge-core.mjs';
 import { settleChallenges, loadRules } from '../../../lib/challenge-settle.mjs';
@@ -318,9 +321,10 @@ export async function POST(req) {
   const { action, token, payload = {} } = body || {};
   if (!Object.prototype.hasOwnProperty.call(actions, action)) return NextResponse.json({ result: 'error', message: 'Unknown action.' }, { status: 400 });
   try {
-    const student = verifyQuizToken(token);
-    if (!student) return NextResponse.json({ result: 'error', message: 'Please sign in again.', code: 'reauth' }, { status: 401 });
-    return NextResponse.json({ result: 'success', ...(await actions[action](student, payload || {})) });
+    const pass = verifyStudyToken(token);
+    if (!pass) return NextResponse.json({ result: 'error', message: 'Please sign in again.', code: 'reauth' }, { status: 401 });
+    if (pass.preview && !PREVIEW_READ.has(action)) return NextResponse.json({ result: 'error', message: 'Preview only: nothing is saved.' }, { status: 400 });
+    return NextResponse.json({ result: 'success', ...(await actions[action](pass.id, payload || {})) });
   } catch (e) {
     if (e instanceof Refusal) return NextResponse.json({ result: 'error', message: e.message, code: e.code }, { status: e.status });
     console.error('challenge', action, e);
