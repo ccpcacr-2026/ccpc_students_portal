@@ -6148,6 +6148,11 @@
         // homework, exam dates, dated announcements). Read-only mirror of the
         // teacher portal's Dashboard/Calendar; never shows other students'
         // birthdates or any admin-only Manage controls.
+        const CAL_TYPE_META = {
+            holiday: { icon: 'bi-brightness-high-fill', label: 'Holiday' }, programme: { icon: 'bi-flag-fill', label: 'Programme' },
+            exam: { icon: 'bi-pencil-square', label: 'Exam' }, homework: { icon: 'bi-journal-bookmark-fill', label: 'Homework' },
+            announcement: { icon: 'bi-megaphone-fill', label: 'Notice' }, other: { icon: 'bi-calendar-event', label: 'Event' },
+        };
         const CAL_TYPE_COLOR = {
             holiday: 'danger', programme: 'primary', exam: 'warning',
             homework: 'info', announcement: 'success', other: 'secondary',
@@ -6239,22 +6244,41 @@
                 if (upcomingHost) {
                     upcomingHost.innerHTML = !events.length
                         ? `<div class="card shadow-sm border-0 rounded-4 p-4 text-center text-muted small">Nothing coming up in the next two weeks.</div>`
-                        : `<p class="text-muted small fw-800 text-uppercase mb-2">Upcoming</p>` + events.slice(0, 8).map((e, i) => `
+                        : `<p class="text-muted small fw-800 text-uppercase mb-2"><i class="bi bi-calendar-event me-1"></i>Upcoming · next 14 days</p>` + events.slice(0, 8).map((e, i) => {
+                            const c = CAL_TYPE_COLOR[e.type] || 'secondary';
+                            const meta = CAL_TYPE_META[e.type] || CAL_TYPE_META.other;
+                            const d0 = new Date(e.date + 'T00:00:00');
+                            const running = e.end_date && e.date <= from && e.end_date >= from;
+                            const gap = Math.round((d0 - new Date(from + 'T00:00:00')) / 86400000);
+                            const when = running ? 'Running now' : gap <= 0 ? 'Today' : gap === 1 ? 'Tomorrow' : 'In ' + gap + ' days';
+                            const whenCls = running ? 'bg-success-subtle text-success' : gap <= 1 ? 'bg-danger-subtle text-danger' : 'bg-light text-secondary';
+                            const range = e.end_date && e.end_date > e.date ? ' – ' + _calFmtDate(e.end_date) : '';
+                            return `
                             <div class="card shadow-sm border-0 rounded-4 mb-2" role="button" style="cursor:pointer" onclick="_stuCalOpen(${i})">
-                              <div class="card-body p-2 px-3 d-flex align-items-center gap-2">
-                                <span class="badge bg-${CAL_TYPE_COLOR[e.type] || 'secondary'}-subtle text-${CAL_TYPE_COLOR[e.type] || 'secondary'} rounded-pill" style="width:8px;height:8px;padding:0;"></span>
-                                <div class="flex-grow-1 min-w-0">
-                                  <p class="fw-800 mb-0 small">${_escHtml(e.title)}</p>
-                                  <p class="text-muted mb-0" style="font-size:11px">${_calFmtDate(e.date)}${e.end_date && e.end_date > e.date ? ' – ' + _calFmtDate(e.end_date) : ''}${e.end_date && e.date <= from && e.end_date >= from ? ' · <span class="text-success fw-800">Running now</span>' : ''}</p>
+                              <div class="card-body p-2 pe-3 d-flex align-items-center gap-3">
+                                <div class="bg-${c}-subtle text-${c} rounded-3 text-center flex-shrink-0 d-flex flex-column justify-content-center" style="width:56px;min-height:60px;line-height:1.1">
+                                  <span class="fw-800 text-uppercase" style="font-size:10px;letter-spacing:.06em">${d0.toLocaleDateString('en-GB', { month: 'short' })}</span>
+                                  <span class="fw-800" style="font-size:1.35rem">${d0.getDate()}</span>
+                                  <span class="fw-700" style="font-size:10px">${d0.toLocaleDateString('en-GB', { weekday: 'short' })}</span>
                                 </div>
+                                <div class="flex-grow-1 min-w-0">
+                                  <p class="fw-800 mb-0" style="font-size:.92rem">${_escHtml(e.title)}</p>
+                                  <p class="text-muted mb-1" style="font-size:11px">${d0.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}${range}</p>
+                                  <div class="d-flex flex-wrap gap-1">
+                                    <span class="badge rounded-pill bg-${c}-subtle text-${c} fw-800" style="font-size:10px"><i class="bi ${meta.icon} me-1"></i>${meta.label}</span>
+                                    <span class="badge rounded-pill ${whenCls} fw-800" style="font-size:10px">${when}</span>
+                                  </div>
+                                </div>
+                                <i class="bi bi-chevron-right text-muted flex-shrink-0"></i>
                               </div>
-                            </div>`).join('');
+                            </div>`;
+                        }).join('');
                 }
                 if (annHost && annRes && annRes.result === 'success') {
                     const items = (annRes.announcements || []).slice(0, 3);
                     annHost.innerHTML = items.length
-                        ? `<p class="text-muted small fw-800 text-uppercase mb-2 mt-3">Recent Announcements</p>` + items.map(a =>
-                            `<div class="card shadow-sm border-0 rounded-4 mb-2"><div class="card-body p-2 px-3"><p class="fw-800 mb-0 small">${_escHtml(a.title)}</p></div></div>`
+                        ? `<p class="text-muted small fw-800 text-uppercase mb-2 mt-3"><i class="bi bi-megaphone me-1"></i>Recent Announcements</p>` + items.map(a =>
+                            `<div class="card shadow-sm border-0 rounded-4 mb-2"><div class="card-body p-2 px-3 d-flex align-items-center gap-3"><span class="bg-success-subtle text-success rounded-3 d-flex align-items-center justify-content-center flex-shrink-0" style="width:36px;height:36px"><i class="bi bi-megaphone-fill"></i></span><p class="fw-800 mb-0 small flex-grow-1">${_escHtml(a.title)}</p><i class="bi bi-chevron-right text-muted"></i></div></div>`
                           ).join('')
                         : '';
                 }
