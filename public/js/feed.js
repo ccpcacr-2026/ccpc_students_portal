@@ -11,6 +11,9 @@
     user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
     bookmark: '<path d="M6 3h12v18l-6-4-6 4z"/>',
     check: '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
+    tick: '<path d="m5 12.5 4.5 4.5L19 7"/>',
+    poll: '<path d="M5 20V10M12 20V4M19 20v-7"/>',
+    at: '<circle cx="12" cy="12" r="3.5"/><path d="M15.5 12v1.5a2.5 2.5 0 0 0 5 0V12a8.5 8.5 0 1 0-3.4 6.8"/>',
     gear: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
     photo: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m4 19 6-6 4 4 3-3 3 3"/>',
     video: '<rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3z"/>',
@@ -46,7 +49,19 @@
     if (s < 7 * 86400) return Math.floor(s / 86400) + ' d';
     return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' });
   }
-  const linkify = t => esc(t).replace(/https?:\/\/[^\s<]+/g, u => `<a href="${u}" target="_blank" rel="noopener noreferrer nofollow">${u}</a>`);
+  // Text with links, and with tagged people (@Name) as buttons that open their profile.
+  const linkify = (t, mentions) => {
+    let h = esc(t);
+    const slots = [];
+    for (const m of (mentions || []).slice().sort((a, b) => b.name.length - a.name.length)) {
+      const tag = '@' + esc(m.name);
+      if (!h.includes(tag)) continue;
+      h = h.split(tag).join('\u0001' + slots.length + '\u0002');
+      slots.push(`<button type="button" class="cf-mn" data-person="${esc(m.id)}">${tag}</button>`);
+    }
+    h = h.replace(/https?:\/\/[^\s<]+/g, u => `<a href="${u}" target="_blank" rel="noopener noreferrer nofollow">${u}</a>`);
+    return h.replace(/\u0001(\d+)\u0002/g, (_, i) => slots[+i]);
+  };
   const youtubeId = t => { const m = /(?:youtube\.com\/(?:watch\?(?:[^\s]*&)?v=|shorts\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/.exec(t || ''); return m ? m[1] : null; };
 
   const CSS = `
@@ -212,6 +227,34 @@ span.cf-eye:hover{background:none}
 .cf textarea,.cf input[type=text],.cf input[type=search],.cf input[type=number]{font:inherit;color:var(--ink);background:var(--soft);border:1px solid transparent;border-radius:12px;padding:10px 12px;width:100%;outline:none;font-size:16px}
 .cf textarea:focus,.cf input:focus{border-color:var(--acc)}
 .cf-cin textarea{min-height:42px;max-height:140px;resize:none;border-radius:20px !important}
+.cf .cf-mn{display:inline;min-height:0;padding:0 !important;color:var(--acc) !important;font-weight:600 !important;text-align:inherit;white-space:normal}
+.cf-mw{position:relative}
+.cf-mpop{position:absolute;left:0;right:0;z-index:40;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 22px rgba(0,0,0,.2);max-height:236px;overflow:auto;padding:4px}
+.cf-mpop.up{bottom:calc(100% + 4px)}.cf-mpop.dn{top:calc(100% + 4px)}
+.cf .cf-mpop button{width:100%;text-align:left;border-radius:8px !important;padding:2px 8px !important}
+.cf .cf-mpop button:hover,.cf .cf-mpop button.on{background:var(--soft) !important}
+.cf-mpop .cf-note{padding:10px}
+.cf .cf-tagbtn{min-width:42px;padding:0 10px !important}
+.cf-poll{margin:4px 12px 12px;display:flex;flex-direction:column;gap:8px}
+.cf-poll.busy{opacity:.6;pointer-events:none}
+.cf .cf-po{position:relative;display:flex;align-items:center;gap:10px;width:100%;min-height:46px;padding:8px 12px !important;border:1.5px solid var(--line) !important;border-radius:12px !important;overflow:hidden;text-align:left;background:var(--card) !important}
+.cf .cf-po .bar{position:absolute;inset:0 auto 0 0;background:color-mix(in srgb,var(--acc) 16%,transparent);transition:width .3s}
+.cf .cf-po>span{position:relative}
+.cf .cf-po .ck{width:22px;height:22px;border-radius:50%;border:2px solid var(--dim);flex:none;display:flex;align-items:center;justify-content:center;color:#fff}
+.cf .cf-poll.multi .cf-po .ck{border-radius:6px}
+.cf .cf-po.on{border-color:var(--acc) !important}
+.cf .cf-po.on .ck{background:var(--acc);border-color:var(--acc)}
+.cf .cf-po .tx{flex:1;min-width:0;overflow-wrap:anywhere;font-weight:500}
+.cf .cf-po .nn{font-size:13px;color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap}
+.cf .cf-po[disabled]{cursor:default}
+.cf-poll .foot{display:flex;flex-wrap:wrap;gap:2px 14px;align-items:center;font-size:12.5px;color:var(--dim)}
+.cf .cf-poll .foot button{color:var(--acc) !important;font-weight:600 !important;min-height:30px}
+.cf-pb{border:1px solid var(--line);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.cf-pb[hidden]{display:none}
+.cf-pb .r{display:flex;gap:6px;align-items:center}
+.cf .cf-pb .r button{flex:none;width:40px;min-height:40px;border-radius:50% !important}
+.cf-pb label{display:flex;gap:8px;align-items:center;font-size:14px}
+.cf-pb select{font:inherit;color:var(--ink);background:var(--soft);border:1px solid transparent;border-radius:9px;padding:8px 10px;font-size:15px}
 .cf-empty{text-align:center;padding:40px 20px;color:var(--dim)}
 .cf-more{align-self:center}
 .cf-over{position:fixed;inset:0;z-index:2147483100;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px}
@@ -448,6 +491,71 @@ span.cf-eye:hover{background:none}
     return r.path;
   }
 
+  // ── tagging people ─────────────────────────────────────────────────────
+  // Type @ and a few letters of a name under any text box: a list of people opens, pick one and the name is put in
+  // the text. Only names still in the text when it is sent are kept as tags. `up` opens the list above the box.
+  function mentionable(ta, o = {}) {
+    const picked = new Map((o.init || []).map(m => [m.id, m.name]));
+    const api = {
+      list: () => [...picked].filter(([, n]) => ta.value.toLowerCase().includes('@' + n.toLowerCase())).map(([id, name]) => ({ id, name })),
+      reset: () => picked.clear(),
+      insert: () => {
+        const at = ta.selectionStart == null ? ta.value.length : ta.selectionStart, before = ta.value.slice(0, at);
+        const lead = before && !/\s$/.test(before) ? ' ' : '';
+        ta.setRangeText(lead + '@', at, ta.selectionEnd == null ? at : ta.selectionEnd, 'end');
+        ta.focus();
+        ta.dispatchEvent(new Event('input', { bubbles: true }));
+      },
+    };
+    if (!boot.can.mention) return api;
+    if (o.wrap) { const w = document.createElement('div'); w.className = 'cf-mw'; ta.replaceWith(w); w.append(ta); }
+    const host = ta.parentElement;
+    host.classList.add('cf-mw');
+    let pop = null, timer = 0, seq = 0, items = [], cur = 0;
+    const close = () => { clearTimeout(timer); seq++; if (pop) { pop.remove(); pop = null; } items = []; };
+    const query = () => {
+      const upto = ta.value.slice(0, ta.selectionStart);
+      const m = /(^|\s)@([^\s@][^\n@]{0,29})$/.exec(upto);
+      return m ? { start: upto.length - m[2].length - 1, text: m[2].trim() } : null;
+    };
+    function paint(note) {
+      if (!pop) { pop = document.createElement('div'); pop.className = 'cf-mpop ' + (o.up ? 'up' : 'dn'); pop.addEventListener('mousedown', e => e.preventDefault()); pop.addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) choose(items[+b.dataset.i]); }); host.appendChild(pop); }
+      pop.innerHTML = items.length
+        ? items.map((p, i) => `<button type="button" class="cf-vrow${i === cur ? ' on' : ''}" data-i="${i}">${avatar(p, 36)}<span class="t"><b>${esc(p.name)}</b><small>${esc(p.sub)}</small></span></button>`).join('')
+        : `<div class="cf-note">${esc(note || 'No one found.')}</div>`;
+    }
+    function choose(p) {
+      const q = query();
+      if (!p || !q) { close(); return; }
+      ta.setRangeText('@' + p.name + ' ', q.start, ta.selectionStart, 'end');
+      picked.set(p.id, p.name);
+      close();
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+      ta.focus();
+    }
+    ta.addEventListener('input', () => {
+      const q = query();
+      if (!q || q.text.length < 2) { if (q && !pop) { items = []; paint('Keep typing a name…'); } else if (!q) close(); return; }
+      clearTimeout(timer);
+      const mine = ++seq;
+      timer = setTimeout(async () => {
+        try {
+          const r = await call('mention_people', { q: q.text });
+          if (mine !== seq) return;
+          items = r.people; cur = 0; paint();
+        } catch (e) { if (mine === seq) { items = []; paint(e.message); } }
+      }, 220);
+    });
+    ta.addEventListener('keydown', e => {
+      if (!pop || !items.length) { if (pop && e.key === 'Escape') close(); return; }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); cur = (cur + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length; paint(); }
+      else if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); choose(items[cur]); }
+      else if (e.key === 'Escape') { e.preventDefault(); close(); }
+    });
+    ta.addEventListener('blur', () => setTimeout(close, 150));
+    return api;
+  }
+
   // ── composer ───────────────────────────────────────────────────────────
   function composer(edit, share) {
     const files = [];
@@ -457,16 +565,36 @@ span.cf-eye:hover{background:none}
        </div>${!edit && !share ? `<div class="cf-audline"><button type="button" class="cf-audbtn" data-aud title="Who can see this post">${icon('globe', 14)}<span>CCPC</span>${icon('chev', 12)}</button></div>` : ''}
        <textarea rows="5" maxlength="5000" placeholder="${share ? 'Say something about this…' : 'What’s on your mind?'}">${edit ? esc(edit.body) : ''}</textarea>
        ${share ? `<div class="cf-rep"><b>${esc(share.author.name)}</b><div>${esc(String(share.body || '').slice(0, 280))}</div></div>` : ''}
+       ${!canFiles && boot.can.mention ? `<div class="cf-row"><button type="button" class="cf-btn" data-tag>${icon('at', 18)} Tag people</button></div>` : ''}
+       ${canFiles && boot.can.poll ? `<div class="cf-pb" data-pb hidden>
+         <b>Poll choices</b><small style="color:var(--dim)">Your text above is the question.</small>
+         <div data-opts style="display:flex;flex-direction:column;gap:6px"></div>
+         <button type="button" class="cf-btn" data-addopt>+ Add a choice</button>
+         <label><input type="checkbox" data-multi> Allow more than one answer</label>
+         <label>Closes <select data-days><option value="0">Never</option><option value="1">After 1 day</option><option value="3">After 3 days</option><option value="7">After 7 days</option></select></label>
+         <button type="button" class="cf-btn" data-nopoll>Remove poll</button></div>` : ''}
        ${canFiles ? `<div class="cf-prev"></div>
        <div class="cf-row">
          <label class="cf-btn">${icon('photo')} Photos<input type="file" accept="image/*" multiple hidden data-f="photo"></label>
          ${boot.can.video ? `<label class="cf-btn">${icon('video')} Video<input type="file" accept="video/mp4,video/webm,video/quicktime" hidden data-f="video"></label>` : ''}
+         ${boot.can.poll ? `<button type="button" class="cf-btn" data-poll>${icon('poll', 18)} Poll</button>` : ''}
+         ${boot.can.mention ? `<button type="button" class="cf-btn" data-tag>${icon('at', 18)} Tag people</button>` : ''}
        </div>
        <small style="color:var(--dim)">${boot.can.video ? `Video up to ${boot.video_max_mb} MB.` : 'For a video, paste a YouTube or Facebook link.'}</small>` : ''}
        <div class="cf-err" hidden></div>`,
       `<button type="button" class="cf-btn pri" data-go>${edit ? 'Save' : share ? 'Share' : 'Post'}</button>`);
     const ta = o.querySelector('textarea'), err = o.querySelector('.cf-err'), prev = o.querySelector('.cf-prev'), go = o.querySelector('[data-go]');
     const say = m => { err.textContent = m || ''; err.hidden = !m; };
+    const tags = mentionable(ta, { init: edit && edit.mentions, wrap: true });
+    const pb = o.querySelector('[data-pb]'), optBox = pb && pb.querySelector('[data-opts]');
+    let pollOn = false;
+    const optRow = (v, n) => `<div class="r"><input type="text" maxlength="100" placeholder="Choice ${n}" value="${esc(v || '')}" aria-label="Choice ${n}"><button type="button" data-rmopt aria-label="Remove choice">${icon('x', 16)}</button></div>`;
+    const optCount = () => optBox.querySelectorAll('.r').length;
+    function pollShow(on) {
+      pollOn = on; pb.hidden = !on;
+      const b = o.querySelector('[data-poll]'); if (b) b.classList.toggle('pri', on);
+      if (on && !optCount()) { optBox.innerHTML = optRow('', 1) + optRow('', 2); optBox.querySelector('input').focus(); }
+    }
     let aud = CCPC_AUD();   // who can see the new post: CCPC, or classes / clubs / staff / single people
     function draw() {
       prev.innerHTML = files.map((f, i) => `<div>${f.kind === 'video' ? `<video src="${f.url}" muted></video>` : `<img src="${f.url}" alt="">`}<button type="button" data-rm="${i}" aria-label="Remove">${icon('x', 16)}</button></div>`).join('');
@@ -489,6 +617,15 @@ span.cf-eye:hover{background:none}
     o.addEventListener('click', async e => {
       const rm = e.target.closest('[data-rm]');
       if (rm) { files.splice(+rm.dataset.rm, 1); draw(); return; }
+      if (e.target.closest('[data-tag]')) { tags.insert(); return; }
+      if (e.target.closest('[data-poll]')) { pollShow(!pollOn); return; }
+      if (e.target.closest('[data-nopoll]')) { pollShow(false); return; }
+      if (e.target.closest('[data-addopt]')) {
+        if (optCount() >= 8) { say('A poll can have up to 8 choices.'); return; }
+        optBox.insertAdjacentHTML('beforeend', optRow('', optCount() + 1)); optBox.lastElementChild.querySelector('input').focus(); return;
+      }
+      const rmo = e.target.closest('[data-rmopt]');
+      if (rmo) { if (optCount() <= 2) { say('A poll needs at least two choices.'); return; } rmo.closest('.r').remove(); return; }
       const ab = e.target.closest('[data-aud]');
       if (ab) {
         audienceSheet(aud, a => {
@@ -501,10 +638,17 @@ span.cf-eye:hover{background:none}
       if (!e.target.closest('[data-go]') || go.disabled) return;
       say('');
       if (!ta.value.trim() && !files.length && !share && !edit) { say('Write something or add a photo first.'); return; }
+      let poll = null;
+      if (pollOn) {
+        if (!ta.value.trim()) { say('Write the question for your poll.'); return; }
+        const opts = [...optBox.querySelectorAll('input')].map(x => x.value.trim()).filter(Boolean);
+        if (new Set(opts.map(x => x.toLowerCase())).size < 2) { say('A poll needs at least two different choices.'); return; }
+        poll = { options: opts, multiple: pb.querySelector('[data-multi]').checked, days: +pb.querySelector('[data-days]').value };
+      }
       go.disabled = true;
       try {
         let r;
-        if (edit) r = await call('edit', { id: edit.id, body: ta.value });
+        if (edit) r = await call('edit', { id: edit.id, body: ta.value, mentions: tags.list() });
         else {
           const photos = []; let video = null;
           for (let i = 0; i < files.length; i++) {
@@ -514,7 +658,7 @@ span.cf-eye:hover{background:none}
             if (f.kind === 'video') video = f.path; else photos.push(f.path);
           }
           go.textContent = 'Posting…';
-          r = await call('create', { body: ta.value, photos, video_path: video, share_of: share ? share.id : null, ...(aud.mode === 'selective' ? { audience: aud } : {}) });
+          r = await call('create', { body: ta.value, mentions: tags.list(), photos, video_path: video, share_of: share ? share.id : null, ...(poll ? { poll } : {}), ...(aud.mode === 'selective' ? { audience: aud } : {}) });
         }
         o.remove();
         toast(r.post.status === 'pending' ? 'Sent. It will appear after it is approved.' : edit ? 'Saved.' : 'Posted.');
@@ -710,6 +854,44 @@ span.cf-eye:hover{background:none}
       ${opts.spaces && opts.spaces.openPost ? `<div class="cf-acts"><button type="button" class="cf-act" data-classpost="${esc(p.klass.id)}">${icon('comment')}${n ? `${n} repl${n === 1 ? 'y' : 'ies'}` : 'Reply'}</button></div>` : ''}
     </article>`;
   }
+  // A poll under a post: each choice is a bar with its share of the voters; tapping votes (tap again to take it back).
+  function closesText(iso) {
+    const ms = new Date(iso) - Date.now();
+    if (ms <= 0) return 'closed';
+    if (ms < 3600e3) return 'in ' + Math.max(1, Math.round(ms / 60e3)) + ' min';
+    if (ms < 86400e3) return 'in ' + Math.round(ms / 3600e3) + ' h';
+    return 'in ' + Math.round(ms / 86400e3) + ' d';
+  }
+  function pollHtml(p) {
+    const q = p.poll;
+    if (!q) return '';
+    const can = boot.can.poll && !q.closed && p.status === 'approved';
+    const rows = q.options.map(o => {
+      const on = q.mine.includes(o.id), pc = q.voters ? Math.round(o.votes * 100 / q.voters) : 0;
+      return `<button type="button" class="cf-po${on ? ' on' : ''}" data-vote="${esc(o.id)}"${can ? '' : ' disabled'} aria-pressed="${on}"><i class="bar" style="width:${pc}%"></i><span class="ck">${on ? icon('tick', 14) : ''}</span><span class="tx">${esc(o.text)}</span><span class="nn">${o.votes} · ${pc}%</span></button>`;
+    }).join('');
+    const state = q.closed ? 'Poll closed' : q.closes_at ? 'Closes ' + closesText(q.closes_at) : 'Open';
+    return `<div class="cf-poll${q.multiple ? ' multi' : ''}">${rows}<div class="foot"><span>${q.voters} ${q.voters === 1 ? 'person' : 'people'} voted · ${state}${q.multiple && !q.closed ? ' · choose any' : ''}</span>${q.can_see_voters && q.voters ? '<button type="button" data-pollact="voters">See who voted</button>' : ''}${q.can_close ? '<button type="button" data-pollact="close">Close poll</button>' : ''}</div></div>`;
+  }
+  function redrawPoll(id) {
+    const el = root.querySelector(`.cf-post[data-id="${id}"] .cf-poll`), p = posts.get(id);
+    if (el && p) el.outerHTML = pollHtml(p);
+  }
+  async function castVote(id, optionId) {
+    const p = posts.get(id), el = root.querySelector(`.cf-post[data-id="${id}"] .cf-poll`);
+    if (!p || !p.poll || !el) return;
+    const had = p.poll.mine.includes(optionId);
+    const next = p.poll.multiple ? (had ? p.poll.mine.filter(x => x !== optionId) : [...p.poll.mine, optionId]) : (had ? [] : [optionId]);
+    el.classList.add('busy');
+    try { const r = await call('vote', { id, options: next }); p.poll = r.poll; } catch (e) { fail(e); }
+    redrawPoll(id);
+  }
+  async function votersSheet(id) {
+    try {
+      const r = await call('poll_voters', { id });
+      sheet('Who voted', r.options.map(o => `<div style="font-weight:600;margin:10px 0 2px">${esc(o.text)} <span style="color:var(--dim);font-weight:400">· ${o.total}</span></div>${o.people.length ? o.people.map(v => `<div class="cf-vrow">${avatar(v, 36)}<div class="t"><b>${esc(v.name)}</b><small>${esc(v.sub)}</small></div></div>`).join('') : '<div class="cf-note" style="padding:4px 0">No votes</div>'}`).join(''));
+    } catch (e) { fail(e); }
+  }
   function postHtml(p) {
     if (p.club) return noticeHtml(p);
     if (p.klass) return classHtml(p);
@@ -720,11 +902,11 @@ span.cf-eye:hover{background:none}
     let inner = '';
     if (p.share) inner = p.share.gone
       ? '<div class="cf-shared"><div class="cf-note" style="padding-top:0">The shared post is no longer available.</div></div>'
-      : `<div class="cf-shared">${headHtml(p.share.author, p.share.at)}<div class="cf-body">${linkify(p.share.body)}</div>${mediaHtml(p.share)}</div>`;
+      : `<div class="cf-shared">${headHtml(p.share.author, p.share.at)}<div class="cf-body">${linkify(p.share.body, p.share.mentions)}</div>${mediaHtml(p.share)}</div>`;
     return `<article class="cf-card cf-post" data-id="${p.id}">
       ${headHtml(p.author, p.at, extra, true, eyeHtml(p))}
-      ${p.body ? `<div class="cf-body${p.body.length < 90 && !p.photos.length && !p.video && !p.share ? ' big' : ''}">${linkify(p.body)}</div>` : '<div style="height:10px"></div>'}
-      ${mediaHtml(p)}${inner}
+      ${p.body ? `<div class="cf-body${p.body.length < 90 && !p.photos.length && !p.video && !p.share ? ' big' : ''}">${linkify(p.body, p.mentions)}</div>` : '<div style="height:10px"></div>'}
+      ${mediaHtml(p)}${pollHtml(p)}${inner}
       ${p.status === 'pending' ? `<div class="cf-status" style="margin-top:10px">${p.can.review ? 'This post is waiting for your approval.' : 'Waiting for approval. Only you and the approvers can see it.'}</div>` : ''}
       ${p.status === 'rejected' ? `<div class="cf-status no" style="margin-top:10px">Not approved${p.reject_reason ? ': ' + esc(p.reject_reason) : '.'}</div>` : ''}
       ${p.can.review ? `<div class="cf-review"><button type="button" class="cf-btn pri" data-do="approve">Approve</button>${p.status === 'pending' ? '<button type="button" class="cf-btn" data-do="reject">Reject</button>' : ''}</div>` : ''}
@@ -763,7 +945,7 @@ span.cf-eye:hover{background:none}
 
   // ── comments ───────────────────────────────────────────────────────────
   function commentHtml(c) {
-    return `<div class="cf-c${c.parent ? ' re' : ''}" data-c="${c.id}">${avatar(c.author, c.parent ? 28 : 34)}<div style="min-width:0"><div class="b"><b>${esc(c.author.name)}</b>${linkify(c.body)}</div>
+    return `<div class="cf-c${c.parent ? ' re' : ''}" data-c="${c.id}">${avatar(c.author, c.parent ? 28 : 34)}<div style="min-width:0"><div class="b"><b>${esc(c.author.name)}</b>${linkify(c.body, c.mentions)}</div>
       <div class="m"><span>${esc(ago(c.at))}</span>${boot.can.comment ? `<button type="button" data-do="reply" data-cid="${c.id}" data-name="${esc(c.author.name)}">Reply</button>` : ''}
       ${c.can_delete ? `<button type="button" data-do="uncomment" data-cid="${c.id}">Delete</button>` : ''}
       ${c.author.id !== boot.me.id ? `<button type="button" data-do="report-comment" data-cid="${c.id}">Report</button>` : ''}</div></div></div>`;
@@ -776,7 +958,9 @@ span.cf-eye:hover{background:none}
       const r = await call('comments', { id: card.dataset.id });
       const top = r.comments.filter(c => !c.parent);
       box.innerHTML = top.map(c => commentHtml(c) + r.comments.filter(x => x.parent === c.id).map(commentHtml).join('')).join('')
-        + (boot.can.comment ? `<div class="cf-note" data-replying hidden style="padding:0"></div><div class="cf-cin">${avatar(boot.me, 34)}<textarea rows="1" maxlength="2000" enterkeyhint="send" placeholder="Write a comment…"></textarea><button type="button" class="cf-btn pri" data-do="send">Send</button></div>` : '');
+        + (boot.can.comment ? `<div class="cf-note" data-replying hidden style="padding:0"></div><div class="cf-cin">${avatar(boot.me, 34)}<textarea rows="1" maxlength="2000" enterkeyhint="send" placeholder="Write a comment…"></textarea>${boot.can.mention ? `<button type="button" class="cf-btn cf-tagbtn" data-do="tag" aria-label="Tag someone" title="Tag someone">${icon('at', 18)}</button>` : ''}<button type="button" class="cf-btn pri" data-do="send">Send</button></div>` : '');
+      const cta = box.querySelector('.cf-cin textarea');
+      box._tags = cta ? mentionable(cta, { up: true }) : null;
       const p = posts.get(card.dataset.id);
       p.comments = r.comments.length;
       redrawPost(p.id);
@@ -1092,7 +1276,7 @@ span.cf-eye:hover{background:none}
     const personRow = (p, btn) => `<div class="cf-row">${avatar(p, 36)}<div class="n">${esc(p.name)}<small>${esc(p.sub)}</small></div>${btn}</div>`;
     box.innerHTML = `
       <div class="cf-card cf-sec"><h3>Newsfeed</h3>${sw('enabled', 'Open the newsfeed to everyone', 'While this is off, only Admins can see it.')}</div>
-      <div class="cf-card cf-sec"><h3>Posting</h3>${sw('staff_posting', 'Teachers and staff can post')}${sw('student_posting', 'Students can post')}${sw('staff_comments', 'Teachers and staff can comment')}${sw('student_comments', 'Students can comment')}${sw('reactions', 'Likes and reactions')}${sw('sharing', 'Sharing posts')}</div>
+      <div class="cf-card cf-sec"><h3>Posting</h3>${sw('staff_posting', 'Teachers and staff can post')}${sw('student_posting', 'Students can post')}${sw('staff_comments', 'Teachers and staff can comment')}${sw('student_comments', 'Students can comment')}${sw('reactions', 'Likes and reactions')}${sw('sharing', 'Sharing posts')}${sw('mentions', 'Tagging people (@name)', 'People get a notice when they are tagged in a post or comment.')}${sw('polls', 'Polls')}</div>
       <div class="cf-card cf-sec"><h3>Approval</h3>${sw('student_approval', 'Student posts wait for approval')}${sw('class_teacher_approves', 'The class teacher can approve', 'For students of their own class and section.')}${sw('staff_approval', 'Teacher and staff posts wait for approval')}
         <h3 style="margin-top:10px">These roles can approve any post</h3>
         ${r.roles.map(role => `<button type="button" class="cf-sw" role="switch" aria-checked="${s.approver_roles.includes(role)}" data-role="${esc(role)}"${role === 'Admin' ? ' disabled' : ''}><span class="l">${role === 'Cord' ? 'Coordinator' : esc(role)}${role === 'Admin' ? '<small>Always</small>' : ''}</span><span class="k"></span></button>`).join('')}</div>
@@ -1277,6 +1461,18 @@ span.cf-eye:hover{background:none}
     }
     const classPost = e.target.closest('[data-classpost]');
     if (classPost) { opts.spaces.openPost(classPost.dataset.classpost); return; }
+    const vote = e.target.closest('[data-vote]');
+    if (vote) { if (!vote.disabled) castVote(vote.closest('.cf-post').dataset.id, vote.dataset.vote); return; }
+    const pa = e.target.closest('[data-pollact]');
+    if (pa) {
+      const pid = pa.closest('.cf-post').dataset.id;
+      if (pa.dataset.pollact === 'voters') votersSheet(pid);
+      else ask('Close this poll?', 'Nobody can vote after this. The results stay on the post.', 'Close poll').then(yes => {
+        if (!yes) return;
+        call('poll_close', { id: pid }).then(r => { posts.get(pid).poll = r.poll; redrawPoll(pid); }, fail);
+      });
+      return;
+    }
     const b = e.target.closest('[data-do]');
     if (!b) return;
     const card = b.closest('.cf-post'), id = card && card.dataset.id, act = b.dataset.do;
@@ -1305,11 +1501,15 @@ span.cf-eye:hover{background:none}
       note.hidden = false; note.textContent = 'Replying to ' + b.dataset.name;
       box.querySelector('textarea').focus();
     }
+    else if (act === 'tag') {
+      const box = card.querySelector('.cf-comments');
+      if (box._tags) box._tags.insert();
+    }
     else if (act === 'send') {
       const box = card.querySelector('.cf-comments'), ta = box.querySelector('textarea');
       if (!ta.value.trim() || b.disabled) return;
       b.disabled = true;
-      call('comment', { id, body: ta.value, parent: box.dataset.parent || null })
+      call('comment', { id, body: ta.value, parent: box.dataset.parent || null, mentions: box._tags ? box._tags.list() : [] })
         .then(() => { delete box.dataset.parent; loadComments(card); }, x => { b.disabled = false; fail(x); });
     }
     else if (act === 'uncomment') {
