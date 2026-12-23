@@ -267,6 +267,11 @@ span.cf-eye:hover{background:none}
 .cf-mf{padding:10px 16px 16px;display:flex;gap:8px}
 .cf-mf .cf-btn{flex:1}
 .cf-err{color:var(--bad);font-size:13.5px}
+.cf-inl{padding:0;overflow:visible}
+.cf-inl .cf-mb{overflow:visible}
+.cf-audin{display:block}
+.cf-audinl .cf-audhead{display:flex;flex-direction:column;gap:2px}
+.cf-audinl .cf-audhead small{color:var(--dim);font-size:12.5px}
 .cf-prev{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 .cf-prev>div{position:relative;border-radius:10px;overflow:hidden;background:var(--soft);aspect-ratio:1}
 .cf-prev img,.cf-prev video{width:100%;height:100%;object-fit:cover;display:block}
@@ -557,12 +562,22 @@ span.cf-eye:hover{background:none}
   }
 
   // ── composer ───────────────────────────────────────────────────────────
-  function composer(edit, share) {
+  // The post box under a space's tabs (Class, Staff room): the same box as the popup, drawn in the page, with the
+  // audience options (classes and sections, single people) open under the name instead of behind a button.
+  function inlineBox(bodyHtml, footHtml, host) {
+    const o = document.createElement('div');
+    o.className = 'cf-card cf-inl';
+    o.innerHTML = `<div class="cf-mb">${bodyHtml}</div><div class="cf-mf">${footHtml}</div>`;
+    host.replaceChildren(o);
+    return o;
+  }
+  function composer(edit, share, inline) {
     const files = [];
     const canFiles = !edit && !share;
-    const o = sheet(edit ? 'Edit post' : share ? 'Share post' : 'Create post',
+    const make = inline ? (title, b, f) => inlineBox(b, f, inline.host) : sheet;
+    const o = make(edit ? 'Edit post' : share ? 'Share post' : 'Create post',
       `<div class="cf-row">${avatar(boot.me, 42)}<div class="n"><b>${esc(boot.me.name)}</b><small>${boot.needs_approval ? 'Will appear after it is approved' : 'Will appear on the newsfeed now'}</small></div>
-       </div>${!edit && !share ? `<div class="cf-audline"><button type="button" class="cf-audbtn" data-aud title="Who can see this post">${icon('globe', 14)}<span>CCPC</span>${icon('chev', 12)}</button></div>` : ''}
+       </div>${!edit && !share ? (inline ? '<div class="cf-audin" data-audin></div>' : `<div class="cf-audline"><button type="button" class="cf-audbtn" data-aud title="Who can see this post">${icon('globe', 14)}<span>CCPC</span>${icon('chev', 12)}</button></div>`) : ''}
        <textarea rows="5" maxlength="5000" placeholder="${share ? 'Say something about this…' : 'What’s on your mind?'}">${edit ? esc(edit.body) : ''}</textarea>
        ${share ? `<div class="cf-rep"><b>${esc(share.author.name)}</b><div>${esc(String(share.body || '').slice(0, 280))}</div></div>` : ''}
        ${!canFiles && boot.can.mention ? `<div class="cf-row"><button type="button" class="cf-btn" data-tag>${icon('at', 18)} Tag people</button></div>` : ''}
@@ -595,7 +610,8 @@ span.cf-eye:hover{background:none}
       const b = o.querySelector('[data-poll]'); if (b) b.classList.toggle('pri', on);
       if (on && !optCount()) { optBox.innerHTML = optRow('', 1) + optRow('', 2); optBox.querySelector('input').focus(); }
     }
-    let aud = CCPC_AUD();   // who can see the new post: CCPC, or classes / clubs / staff / single people
+    let aud = inline ? Object.assign(CCPC_AUD(), { mode: 'selective', staff: inline.kind === 'staff' }) : CCPC_AUD();   // who can see the new post: CCPC, or classes / clubs / staff / single people
+    if (inline && !edit && !share) audienceSheet(aud, a => { aud = a; }, { host: o.querySelector('[data-audin]'), kind: inline.kind });
     function draw() {
       prev.innerHTML = files.map((f, i) => `<div>${f.kind === 'video' ? `<video src="${f.url}" muted></video>` : `<img src="${f.url}" alt="">`}<button type="button" data-rm="${i}" aria-label="Remove">${icon('x', 16)}</button></div>`).join('');
     }
@@ -662,13 +678,13 @@ span.cf-eye:hover{background:none}
         }
         o.remove();
         toast(r.post.status === 'pending' ? 'Sent. It will appear after it is approved.' : edit ? 'Saved.' : 'Posted.');
-        go_(r.post.status === 'pending' ? 'user' : view === 'saved' || view === 'controls' ? 'feed' : view, r.post.status === 'pending' ? null : viewArg);
+        if (inline) go_(view); else go_(r.post.status === 'pending' ? 'user' : view === 'saved' || view === 'controls' ? 'feed' : view, r.post.status === 'pending' ? null : viewArg);
       } catch (x) {
         say(x.message);
         go.disabled = false; go.textContent = edit ? 'Save' : share ? 'Share' : 'Post';
       }
     });
-    if (!phone) ta.focus();
+    if (!phone && !inline) ta.focus();
   }
 
 
@@ -688,12 +704,15 @@ span.cf-eye:hover{background:none}
     return parts.length > 2 ? `${parts.slice(0, 2).join(', ')} +${parts.length - 2}` : parts.join(', ') || 'Choose who';
   }
   // The picker. `current` is the audience now; `done(newAudience)` runs when the person presses Done.
-  function audienceSheet(current, done) {
+  // `inline` ({ host, kind }) draws it in the page instead of a popup, for Class or Staff room, and reports every change.
+  function audienceSheet(current, done, inline) {
     const st = Object.assign(CCPC_AUD(), JSON.parse(JSON.stringify(current || {})));
     ['classes', 'clubs', 'people'].forEach(k => { if (!Array.isArray(st[k])) st[k] = []; });
+    if (inline) { st.mode = 'selective'; st.clubs = []; if (inline.kind === 'staff') st.staff = true; else st.staff = false; }
     let opt = null, found = [], busy = 0;
-    const o = sheet('Who can see this post?', '<div class="cf-note" style="padding:0">Loading…</div>', '<button type="button" class="cf-btn" data-x>Cancel</button><button type="button" class="cf-btn pri" data-done>Done</button>');
-    const body = o.querySelector('.cf-mb');
+    let o, body;
+    if (inline) { o = document.createElement('div'); inline.host.replaceChildren(o); body = o; body.innerHTML = '<div class="cf-note" style="padding:0">Loading…</div>'; }
+    else { o = sheet('Who can see this post?', '<div class="cf-note" style="padding:0">Loading…</div>', '<button type="button" class="cf-btn" data-x>Cancel</button><button type="button" class="cf-btn pri" data-done>Done</button>'); body = o.querySelector('.cf-mb'); }
     const sel = () => st.mode === 'selective';
     const hasClass = (c, sec) => st.classes.some(x => x.class === c && (x.section || '') === (sec || ''));
     const toggleClass = (c, sec) => {
@@ -708,22 +727,28 @@ span.cf-eye:hover{background:none}
       const byClass = new Map();
       (opt.classes || []).forEach(c => { if (!byClass.has(c.class)) byClass.set(c.class, []); if (c.section) byClass.get(c.class).push(c.section); });
       const chosenClasses = new Set(st.classes.map(c => c.class));
-      body.innerHTML = `<div class="cf-aud">
-        <button type="button" class="cf-audcard${sel() ? '' : ' on'}" data-mode="ccpc"><i>${icon('globe')}</i><span><b>CCPC</b><small>Everyone signed in to the portal</small></span><em></em></button>
-        <button type="button" class="cf-audcard${sel() ? ' on' : ''}" data-mode="selective"><i>${icon('lock')}</i><span><b>Only some people</b><small>Pick classes, clubs${opt.staff ? ', staff or single people' : ''}</small></span><em></em></button>
+      body.innerHTML = `<div class="cf-aud${inline ? ' cf-audinl' : ''}">
+        ${inline ? `<div class="cf-audhead"><b>${inline.kind === 'staff' ? 'Staff room' : 'Class'}</b><small>${inline.kind === 'staff' ? 'Seen by all teachers and staff. You can also add single people.' : 'Choose the classes and sections that will see this post.'}</small></div>` : `<button type="button" class="cf-audcard${sel() ? '' : ' on'}" data-mode="ccpc"><i>${icon('globe')}</i><span><b>CCPC</b><small>Everyone signed in to the portal</small></span><em></em></button>
+        <button type="button" class="cf-audcard${sel() ? ' on' : ''}" data-mode="selective"><i>${icon('lock')}</i><span><b>Only some people</b><small>Pick classes, clubs${opt.staff ? ', staff or single people' : ''}</small></span><em></em></button>`}
         ${sel() ? `<div class="cf-audopts">
-          ${byClass.size ? `<div class="cf-audgrp"><h5>${opt.people ? 'Classes' : 'Your class'}</h5><div class="cf-chips">${[...byClass.keys()].map(c => `<button type="button" class="${chosenClasses.has(c) ? 'on' : ''}" data-class="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+          ${byClass.size && (!inline || inline.kind === 'class') ? `<div class="cf-audgrp"><h5>${opt.people ? 'Classes' : 'Your class'}</h5><div class="cf-chips">${[...byClass.keys()].map(c => `<button type="button" class="${chosenClasses.has(c) ? 'on' : ''}" data-class="${esc(c)}">${esc(c)}</button>`).join('')}</div>
             ${[...chosenClasses].map(c => `<div class="cf-secs"><small>${esc(c)}: all sections, or only some</small><div class="cf-chips"><button type="button" class="${hasClass(c, '') ? 'on' : ''}" data-sec="${esc(c)}|">All sections</button>${(byClass.get(c) || []).map(x => `<button type="button" class="${hasClass(c, x) ? 'on' : ''}" data-sec="${esc(c)}|${esc(x)}">${esc(x)}</button>`).join('')}</div></div>`).join('')}</div>` : ''}
-          ${(opt.clubs || []).length ? `<div class="cf-audgrp"><h5>Clubs</h5><div class="cf-chips">${opt.clubs.map(c => `<button type="button" class="${st.clubs.some(x => clubKey(x) === clubKey(c)) ? 'on' : ''}" data-club="${esc(clubKey(c))}">${esc(c.label)}</button>`).join('')}</div></div>` : ''}
-          ${opt.staff ? `<div class="cf-audgrp"><h5>Staff</h5><div class="cf-chips"><button type="button" class="${st.staff ? 'on' : ''}" data-staff>All teachers and staff</button></div></div>` : ''}
+          ${!inline && (opt.clubs || []).length ? `<div class="cf-audgrp"><h5>Clubs</h5><div class="cf-chips">${opt.clubs.map(c => `<button type="button" class="${st.clubs.some(x => clubKey(x) === clubKey(c)) ? 'on' : ''}" data-club="${esc(clubKey(c))}">${esc(c.label)}</button>`).join('')}</div></div>` : ''}
+          ${!inline && opt.staff ? `<div class="cf-audgrp"><h5>Staff</h5><div class="cf-chips"><button type="button" class="${st.staff ? 'on' : ''}" data-staff>All teachers and staff</button></div></div>` : ''}
           ${opt.people ? `<div class="cf-audgrp"><h5>Single people <u>student ID, class + section + roll, or a name</u></h5>
             ${st.people.length ? `<div class="cf-chips" style="margin-bottom:8px">${st.people.map(p => `<span class="cf-pill">${esc(p.name)}<button type="button" data-rmp="${esc(p.id)}" aria-label="Remove">${icon('x', 14)}</button></span>`).join('')}</div>` : ''}
             <div class="cf-audfind">${icon('search', 18)}<input type="search" placeholder="Search a person…" autocomplete="off" name="cf-aud-find" spellcheck="false"></div>
             <div class="cf-audres" ${found.length ? '' : 'hidden'}>${found.map(p => `<button type="button" data-addp="${esc(p.id)}">${avatar(p, 34)}<span><b>${esc(p.name)}</b><small>${esc(p.sub || '')}</small></span></button>`).join('')}</div></div>` : ''}
         </div>` : ''}
       </div>`;
+      if (inline) done(st);
     }
-    audienceOptions().then(r => { opt = r; draw(); }, x => { body.innerHTML = `<div class="cf-err">${esc(x.message)}</div>`; });
+    audienceOptions().then(r => {
+      opt = r;
+      // a student's own class is chosen to begin with
+      if (inline && inline.kind === 'class' && boot.me.kind === 'student' && !st.classes.length && (opt.classes || [])[0]) st.classes.push({ class: opt.classes[0].class, section: '' });
+      draw();
+    }, x => { body.innerHTML = `<div class="cf-err">${esc(x.message)}</div>`; });
     let timer = null;
     o.addEventListener('input', e => {
       if (!e.target.matches('.cf-audfind input')) return;
@@ -1396,6 +1421,13 @@ span.cf-eye:hover{background:none}
       fillList(main, { scope: 'club' }, 'No club notices yet. When your club posts a notice, it will appear here.', mySeq);
       return;
     }
+    if ((view === 'class' || view === 'staff') && opts.spaces && (opts.spaces.inline || []).includes(view)) {
+      spaceBar(main, view);
+      if (boot.can.post) { const host = document.createElement('div'); main.appendChild(host); composer(null, null, { kind: view, host }); }
+      else main.insertAdjacentHTML('beforeend', '<div class="cf-card cf-status" style="margin:0">Posting is switched off for you at the moment.</div>');
+      fillList(main, { scope: view }, view === 'class' ? 'No class posts yet. Write the first one above.' : 'Nothing in the staff room yet. Write the first post above.', mySeq);
+      return;
+    }
     if (view === 'one') {
       main.innerHTML = '<div class="cf-empty">Loading…</div>';
       call('one', { id: viewArg }).then(r => {
@@ -1431,7 +1463,8 @@ span.cf-eye:hover{background:none}
     if (!cfg || cfg.keys.length < 2) return;
     const bar = document.createElement('div');
     main.appendChild(bar);
-    spaces(bar, { ...cfg, go: k => (k === 'school' || k === 'club' ? go_(k === 'school' ? 'feed' : 'club') : cfg.go(k)) }, active);
+    const here = k => k === 'school' || k === 'club' || (cfg.inline || []).includes(k);
+    spaces(bar, { ...cfg, go: k => (here(k) ? go_(k === 'school' ? 'feed' : k) : cfg.go(k)) }, active);
   }
 
   function onClick(e) {
