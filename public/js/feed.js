@@ -149,6 +149,17 @@
 .cf-chips{display:flex;flex-wrap:wrap;gap:7px}
 .cf-chips button,.cf-chips .cf-pill{min-height:36px;padding:0 13px !important;border-radius:99px !important;border:1.5px solid var(--line) !important;background:var(--card) !important;color:var(--ink);font:inherit;font-size:13.5px;font-weight:600;display:inline-flex;align-items:center;gap:6px;cursor:pointer}
 .cf-chips button.on,.cf-chips .cf-pill{border-color:var(--acc) !important;background:rgba(27,95,193,.09) !important;color:var(--acc)}
+.cf-rf{display:flex;flex-direction:column;gap:8px;margin:0 0 12px}
+.cf-rf .cf-chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:2px;-webkit-overflow-scrolling:touch}
+.cf-rf .cf-chips::-webkit-scrollbar{display:none}
+.cf-rf .cf-chips>*{flex:none;white-space:nowrap}
+.cf-rf .cf-chips .cf-pill{padding-right:6px !important}
+.cf-cgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.cf-cgrid button{min-height:48px;border-radius:12px !important;border:1.5px solid var(--line) !important;background:var(--card) !important;color:var(--ink);font:inherit;font-size:15px;font-weight:700}
+.cf-cgrid button.on{border-color:var(--acc) !important;background:rgba(27,95,193,.1) !important;color:var(--acc)}
+.cf-csec{margin-top:14px;padding:12px;border-radius:12px;background:var(--soft)}
+.cf-csec small{display:block;margin-bottom:8px;font-weight:700;color:var(--dim)}
+.cf-csec .cf-chips button{min-height:42px;padding:0 16px !important;font-size:14.5px}
 .cf-chips .cf-pill button{all:unset;cursor:pointer;display:flex;padding:2px;margin-right:-4px}
 .cf-secs{margin:8px 0 0 10px;padding-left:12px;border-left:2px solid var(--line);display:flex;flex-direction:column;gap:6px}
 .cf-secs small{color:var(--dim);font-size:12px}
@@ -1425,7 +1436,8 @@ span.cf-eye:hover{background:none}
       spaceBar(main, view);
       if (boot.can.post) { const host = document.createElement('div'); main.appendChild(host); composer(null, null, { kind: view, host }); }
       else main.insertAdjacentHTML('beforeend', '<div class="cf-card cf-status" style="margin:0">Posting is switched off for you at the moment.</div>');
-      fillList(main, { scope: view }, view === 'class' ? 'No class posts yet. Write the first one above.' : 'Nothing in the staff room yet. Write the first post above.', mySeq);
+      if (view === 'class') { roomFilter(main, mySeq); return; }
+      fillList(main, { scope: view }, 'Nothing in the staff room yet. Write the first post above.', mySeq);
       return;
     }
     if (view === 'one') {
@@ -1458,6 +1470,78 @@ span.cf-eye:hover{background:none}
   }
 
   // The tabs above the feed. CCPC and Club are drawn here; the portal opens the others.
+  // ── Class room: which posts to see ─────────────────────────────────────
+  // Chips for the common cases (all, my class, given by me, sent to me) and one big-button sheet to pick classes and sections.
+  // The last choice is remembered on this phone.
+  function roomFilter(main, mySeq) {
+    const KEY = 'cf-room-' + boot.me.id, staff = boot.me.kind === 'staff';
+    let rf = { view: 'all', classes: [] };
+    try { const o = JSON.parse(localStorage.getItem(KEY) || '{}'); if (o && typeof o === 'object') rf = { view: ['all', 'mine', 'given', 'direct'].includes(o.view) ? o.view : 'all', classes: Array.isArray(o.classes) ? o.classes.filter(c => c && c.class) : [] }; } catch (_) { /* start fresh */ }
+    if (!staff) rf.classes = [];
+    const bar = document.createElement('div'); bar.className = 'cf-rf';
+    const list = document.createElement('div'); list.style.display = 'contents';
+    main.appendChild(bar); main.appendChild(list);
+    let opt = null;
+    const label = c => `Class ${c.class}${c.section ? ' · ' + c.section : ''}`;
+    const store = () => { try { localStorage.setItem(KEY, JSON.stringify(rf)); } catch (_) { /* not kept */ } };
+    const views = () => [['all', staff ? 'All classes' : 'All for me'], ...(opt && opt.mine && opt.mine.length ? [['mine', staff ? 'My class & my posts' : 'My class']] : []), ...(staff ? [['given', 'Given by me']] : []), ['direct', 'Sent to me']];
+    const EMPTY = { all: 'No class posts yet. Write the first one above.', mine: 'Nothing for your class yet.', given: 'You have not given any class post yet.', direct: 'Nothing has been sent to you yet.' };
+    function paintList() {
+      list.replaceChildren();
+      fillList(list, { scope: 'class', view: rf.view, classes: rf.classes }, rf.classes.length ? 'No posts for the classes you picked.' : EMPTY[rf.view], mySeq);
+    }
+    function paintBar() {
+      if (rf.view !== 'all' && !views().some(v => v[0] === rf.view)) rf.view = 'all';
+      bar.innerHTML = `<div class="cf-chips">${views().map(([k, n]) => `<button type="button" class="${rf.view === k ? 'on' : ''}" data-rv="${k}">${n}</button>`).join('')}</div>`
+        + (staff ? `<div class="cf-chips"><button type="button" class="${rf.classes.length ? 'on' : ''}" data-rpick>Class / section ▾</button>${rf.classes.map((c, i) => `<span class="cf-pill">${esc(label(c))}<button type="button" data-rrm="${i}" aria-label="Remove ${esc(label(c))}">${icon('x', 14)}</button></span>`).join('')}${rf.classes.length > 1 ? '<button type="button" data-rclr>Clear</button>' : ''}</div>` : '');
+    }
+    function picker() {
+      const all = (opt && opt.classes) || [];
+      const names = [...new Set(all.map(c => c.class))];
+      const secs = c => all.filter(x => x.class === c && x.section).map(x => x.section);
+      let sel = rf.classes.map(c => ({ class: c.class, section: c.section || '' }));
+      const has = c => sel.some(x => x.class === c);
+      const o = sheet('Pick classes', '', '<button type="button" class="cf-btn" data-x>Cancel</button><button type="button" class="cf-btn pri" data-done>Show these</button>');
+      const body = o.querySelector('.cf-mb');
+      const draw = () => {
+        body.innerHTML = `<div class="cf-cgrid">${names.map(c => `<button type="button" class="${has(c) ? 'on' : ''}" data-c="${esc(c)}">${esc(c)}</button>`).join('')}</div>`
+          + names.filter(has).map(c => {
+            const mineSecs = sel.filter(x => x.class === c).map(x => x.section);
+            return `<div class="cf-csec"><small>Class ${esc(c)} — all sections, or only some</small><div class="cf-chips"><button type="button" class="${mineSecs.includes('') ? 'on' : ''}" data-s="${esc(c)}" data-sec="">All sections</button>${secs(c).map(sc => `<button type="button" class="${mineSecs.includes(sc) ? 'on' : ''}" data-s="${esc(c)}" data-sec="${esc(sc)}">${esc(sc)}</button>`).join('')}</div></div>`;
+          }).join('')
+          + (names.length ? '' : '<div class="cf-note">No classes found.</div>');
+      };
+      draw();
+      o.addEventListener('click', e => {
+        const b = e.target.closest('button');
+        if (!b) return;
+        if (b.dataset.done !== undefined) { rf.classes = sel; store(); o.remove(); paintBar(); paintList(); return; }
+        if (b.dataset.c) { const c = b.dataset.c; if (has(c)) sel = sel.filter(x => x.class !== c); else sel.push({ class: c, section: '' }); draw(); }
+        else if (b.dataset.s !== undefined && b.dataset.sec !== undefined) {
+          const c = b.dataset.s, sc = b.dataset.sec;
+          if (!sc) sel = [...sel.filter(x => x.class !== c), { class: c, section: '' }];
+          else {
+            const had = sel.some(x => x.class === c && x.section === sc);
+            sel = sel.filter(x => !(x.class === c && (x.section === '' || x.section === sc)));
+            if (!had) sel.push({ class: c, section: sc });
+            if (!sel.some(x => x.class === c)) sel.push({ class: c, section: '' });
+          }
+          draw();
+        }
+      });
+    }
+    bar.addEventListener('click', e => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      if (b.dataset.rv) { rf.view = b.dataset.rv; store(); paintBar(); paintList(); }
+      else if (b.dataset.rrm !== undefined) { rf.classes.splice(Number(b.dataset.rrm), 1); store(); paintBar(); paintList(); }
+      else if (b.dataset.rclr !== undefined) { rf.classes = []; store(); paintBar(); paintList(); }
+      else if (b.dataset.rpick !== undefined) picker();
+    });
+    paintBar(); paintList();
+    audienceOptions().then(r => { opt = r; if (mySeq === seq) paintBar(); }, () => { /* the chips stay as they are */ });
+  }
+
   function spaceBar(main, active) {
     const cfg = opts.spaces;
     if (!cfg || cfg.keys.length < 2) return;
