@@ -35,6 +35,8 @@
     search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.500-3.500"/>',
     card: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path d="M6 16c.6-1.6 1.6-2.3 3-2.3s2.4.7 3 2.3M15 10h3M15 14h3"/>',
     x: '<path d="M6 6l12 12M18 6 6 18"/>',
+    next: '<path d="M9 5l7 7-7 7"/>',
+    download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
     chev: '<path d="m6 9 6 6 6-6"/>',
   };
   const icon = (n, s) => `<svg width="${s || 20}" height="${s || 20}" viewBox="0 0 24 24" fill="${n === 'more' ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[n]}</svg>`;
@@ -291,9 +293,17 @@ span.cf-eye:hover{background:none}
 .cf-menu button{text-align:left;min-height:48px;padding:0 14px !important;border-radius:10px !important;font-weight:600 !important}
 .cf-menu button:hover{background:var(--soft) !important}
 .cf-menu button.bad{color:var(--bad) !important}
-.cf-light{position:fixed;inset:0;z-index:2147483150;background:rgba(0,0,0,.92);display:flex;align-items:center;justify-content:center}
-.cf-light img{max-width:100%;max-height:100%;object-fit:contain}
-.cf-light button{position:absolute;border:0;border-radius:50%;width:46px;height:46px;background:rgba(255,255,255,.16);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.cf-light{position:fixed;inset:0;z-index:2147483150;background:rgba(0,0,0,.94);overflow:hidden;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.cf-light .tr{position:absolute;inset:0;display:flex;transition:transform .25s ease;will-change:transform}
+.cf-light .tr.drag{transition:none}
+.cf-light .sl{flex:0 0 100%;height:100%;display:flex;align-items:center;justify-content:center;padding:56px 0 64px}
+.cf-light img{max-width:100%;max-height:100%;object-fit:contain;-webkit-user-drag:none}
+.cf-light button{position:absolute;border:0;border-radius:50%;width:46px;height:46px;background:rgba(255,255,255,.16);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:2}
+.cf-light .nv{top:50%;margin-top:-23px}.cf-light .nv.l{left:12px}.cf-light .nv.r{right:12px}
+.cf-light .ct{position:absolute;top:22px;left:0;right:0;text-align:center;color:#fff;font-size:14px;font-weight:700;pointer-events:none;z-index:1}
+.cf-light .bt{position:absolute;left:0;right:0;bottom:calc(14px + env(safe-area-inset-bottom));display:flex;justify-content:center;gap:10px;z-index:2}
+.cf-light .bt button{position:static;width:auto;border-radius:99px;padding:0 18px;height:44px;gap:8px;font:600 14px/1 system-ui,sans-serif}
+@media(max-width:700px){.cf-light .nv{display:none}}
 .cf-toast{position:fixed;left:50%;bottom:calc(86px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:2147483200;background:#1c1e21;color:#fff;border-radius:99px;padding:10px 18px;font-size:14px;max-width:calc(100vw - 32px);text-align:center}
 .cf-cover{height:200px;background:linear-gradient(120deg,#1b5fc1,#2e9e8f);background-size:cover;background-position:center;border-radius:12px 12px 0 0;position:relative}
 .cf-ph .cf-cover{height:150px;border-radius:0}
@@ -437,9 +447,11 @@ span.cf-eye:hover{background:none}
   async function sendLink(id) {
     const base = /^(localhost|127\.)/.test(location.hostname) ? location.origin : 'https://ccpc.portal.getinstigen.com';
     const url = `${base}/news.html?post=${encodeURIComponent(id)}`;
+    const p = posts.get(id);
+    const text = p ? `${p.author.name}: ${String(p.body || '').replace(/\s+/g, ' ').trim().slice(0, 140)}` : '';
     let sent = false;
     if (navigator.share) {
-      try { await navigator.share({ url }); sent = true; } catch (e) { if (e && e.name === 'AbortError') return; }
+      try { await navigator.share({ title: 'Chattogram Cantonment Public College', text, url }); sent = true; } catch (e) { if (e && e.name === 'AbortError') return; }
     }
     if (!sent) {
       try { await navigator.clipboard.writeText(url); toast('Link copied. Paste it anywhere.'); } catch (e) { toast(url); return; }
@@ -473,12 +485,115 @@ span.cf-eye:hover{background:none}
       });
     });
   }
-  function lightbox(url) {
+  // Share: a public post can be sent to any other app (WhatsApp, Messenger, mail, ...); anyone allowed to post can also repost it on the newsfeed.
+  function shareChoice(id) {
+    const p = posts.get(id);
+    if (!p) return;
+    const outside = p.is_public && p.status === 'approved', repost = boot.can.share && boot.can.post;
+    if (outside && !repost) { sendLink(id); return; }
+    if (!outside) { composer(null, p); return; }
+    const o = sheet('Share post', `<div style="display:flex;flex-direction:column;gap:10px">
+        <button type="button" class="cf-btn pri" data-sx="out" style="justify-content:flex-start">${icon('share', 18)}Send to another app</button>
+        <button type="button" class="cf-btn" data-sx="repost" style="justify-content:flex-start">${icon('users', 18)}Share on the newsfeed</button></div>`, '');
+    o.addEventListener('click', e => {
+      const b = e.target.closest('[data-sx]');
+      if (!b) return;
+      o.remove();
+      if (b.dataset.sx === 'out') sendLink(id); else composer(null, p);
+    });
+  }
+
+  // The photo viewer. Swipe (or the arrows / arrow keys) to change photos; Back closes it; Download saves the photo on the phone.
+  // Back: the portal watches for open boxes (an id ending in "Overlay", or the class cant-modal-back) and closes the newest one on Back, so this one carries both.
+  // On a page without that watcher the viewer takes a history entry of its own instead.
+  function lightbox(urls, start) {
+    urls = (Array.isArray(urls) ? urls : [urls]).filter(Boolean);
+    if (!urls.length) return;
+    let i = Math.min(Math.max(start || 0, 0), urls.length - 1), dx = 0, x0 = null, y0 = 0, moved = false, closed = false, mode = '';
+    const many = urls.length > 1;
     const o = document.createElement('div');
-    o.className = 'cf-light';
-    o.innerHTML = `<img src="${esc(url)}" alt=""><button type="button" style="top:14px;right:14px" aria-label="Close">${icon('x', 24)}</button>`;
-    o.addEventListener('click', e => { if (e.target.tagName !== 'IMG') o.remove(); });
+    o.id = 'cfLightOverlay'; o.className = 'cf-light cant-modal-back'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true'); o.setAttribute('aria-label', 'Photos');
+    o.innerHTML = `<div class="tr">${urls.map(u => `<div class="sl"><img src="${esc(u)}" alt="" draggable="false"></div>`).join('')}</div>
+      <div class="ct"></div>
+      <button type="button" data-lx style="top:14px;right:14px" aria-label="Close">${icon('x', 24)}</button>
+      ${many ? `<button type="button" class="nv l" data-lp aria-label="Previous photo">${icon('back', 24)}</button><button type="button" class="nv r" data-ln aria-label="Next photo">${icon('next', 24)}</button>` : ''}
+      <div class="bt"><button type="button" data-ld>${icon('download', 20)}Download</button></div>`;
+    const tr = o.querySelector('.tr'), ct = o.querySelector('.ct');
+    const paint = (drag) => {
+      tr.classList.toggle('drag', !!drag);
+      tr.style.transform = `translateX(calc(${-i * 100}% + ${dx}px))`;
+      ct.textContent = many ? `${i + 1} / ${urls.length}` : '';
+    };
+    const go = n => { i = Math.min(Math.max(n, 0), urls.length - 1); dx = 0; paint(false); };
+    const onPop = () => finish();
+    const onKey = e => {
+      if (e.key === 'Escape') { e.preventDefault(); close(); }
+      else if (e.key === 'ArrowLeft') go(i - 1);
+      else if (e.key === 'ArrowRight') go(i + 1);
+    };
+    const watcher = new MutationObserver(() => { if (!o.isConnected || o.classList.contains('hidden')) finish(); }); // the portal hid or removed it on Back
+    function finish() {
+      if (closed) return; closed = true;
+      watcher.disconnect(); window.removeEventListener('popstate', onPop); document.removeEventListener('keydown', onKey, true); o.remove();
+    }
+    // its own button: take back the history entry that was added for it, so the Back button is left as it was
+    function close() {
+      if (closed) return;
+      const st = history.state || {};
+      if ((mode === 'app' && st._modalGuard) || (mode === 'own' && st.cfLight)) history.back(); else finish();
+    }
+    o.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; x0 = e.clientX; y0 = e.clientY; dx = 0; moved = false; });
+    o.addEventListener('pointermove', e => {
+      if (x0 == null) return;
+      const mx = e.clientX - x0;
+      if (!moved && Math.abs(e.clientY - y0) > Math.abs(mx) && Math.abs(e.clientY - y0) > 10) { x0 = null; return; }
+      if (Math.abs(mx) > 6) moved = true;
+      if (!moved) return;
+      dx = (i === 0 && mx > 0) || (i === urls.length - 1 && mx < 0) ? mx / 3 : mx;
+      paint(true);
+    });
+    const end = e => {
+      if (x0 == null) return;
+      const mx = dx, tap = !moved; x0 = null;
+      if (tap) { if (!e.target.closest('img')) close(); return; }
+      const w = o.clientWidth || 300;
+      if (mx < -Math.min(70, w / 5)) go(i + 1); else if (mx > Math.min(70, w / 5)) go(i - 1); else go(i);
+    };
+    o.addEventListener('pointerup', end);
+    o.addEventListener('pointercancel', () => { if (x0 != null) { x0 = null; go(i); } });
+    o.addEventListener('click', e => {
+      if (e.target.closest('[data-lx]')) close();
+      else if (e.target.closest('[data-lp]')) go(i - 1);
+      else if (e.target.closest('[data-ln]')) go(i + 1);
+      else if (e.target.closest('[data-ld]')) download(urls[i]);
+    });
     document.body.appendChild(o);
+    paint(false);
+    watcher.observe(o, { attributes: true, attributeFilter: ['class'] });
+    watcher.observe(document.body, { childList: true });
+    document.addEventListener('keydown', onKey, true);
+    setTimeout(() => { // by now the portal's watcher, if the page has one, has added its history entry
+      if (closed) return;
+      if (history.state && history.state._modalGuard) { mode = 'app'; return; }
+      try { history.pushState({ cfLight: true }, ''); mode = 'own'; window.addEventListener('popstate', onPop); } catch (_) { /* Back then simply cannot close it; the X still does */ }
+    }, 0);
+  }
+  // Saves a photo into the phone's downloads. If the browser will not hand over the file, it is opened so it can be saved by hand.
+  async function download(url) {
+    const name = (decodeURIComponent((url.split('?')[0].split('/').pop() || '')) || 'ccpc-photo').replace(/[^\w.\-]+/g, '_');
+    const file = /\.(jpe?g|png|gif|webp)$/i.test(name) ? name : name + '.jpg';
+    try {
+      const r = await fetch(url, { mode: 'cors' });
+      if (!r.ok) throw new Error('x');
+      const b = await r.blob(), a = document.createElement('a');
+      a.href = URL.createObjectURL(b); a.download = file;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      toast('Photo saved');
+    } catch (e) {
+      window.open(url, '_blank', 'noopener');
+      toast('Opened in a new tab. Press and hold the photo to save it.');
+    }
   }
 
   // ── uploads ────────────────────────────────────────────────────────────
@@ -951,8 +1066,7 @@ span.cf-eye:hover{background:none}
         ${boot.can.react ? `<div class="cf-likewrap"><div class="cf-picker">${Object.entries(REACT).map(([k, v]) => `<button type="button" data-react="${k}" aria-label="${v[1]}" title="${v[1]}">${v[0]}</button>`).join('')}</div>
           <button type="button" class="cf-act${mine ? ' on' : ''}" data-do="like">${mine ? `<span>${mine[0]}</span>${mine[1]}` : `${icon('thumb')}Like`}</button></div>` : ''}
         <button type="button" class="cf-act" data-do="comments">${icon('comment')}Comment</button>
-        ${boot.can.share && boot.can.post ? `<button type="button" class="cf-act" data-do="share">${icon('share')}Share</button>` : ''}
-        ${p.is_public && p.status === 'approved' ? `<button type="button" class="cf-act" data-do="link">${icon('link')}Send link</button>` : ''}
+        ${(boot.can.share && boot.can.post) || (p.is_public && p.status === 'approved') ? `<button type="button" class="cf-act" data-do="share">${icon('share')}Share</button>` : ''}
       </div>
       <div class="cf-comments" hidden></div>` : ''}
     </article>`;
@@ -1554,7 +1668,14 @@ span.cf-eye:hover{background:none}
   function onClick(e) {
     if (!e.target.closest('.cf-likewrap')) root.querySelectorAll('.cf-likewrap.open').forEach(w => w.classList.remove('open'));
     const photo = e.target.closest('[data-photo]');
-    if (photo) { lightbox(photo.dataset.photo); return; }
+    if (photo) {
+      // every photo of the post (or of the post it shares), opened at the one that was tapped
+      const own = photo.closest('.cf-post'), pp = own && posts.get(own.dataset.id), url = photo.dataset.photo;
+      const lists = pp ? [pp.photos, pp.share && pp.share.photos].filter(Array.isArray) : [];
+      const list = (lists.find(l => l.some(x => x.url === url)) || [{ url }]).map(x => x.url);
+      lightbox(list, Math.max(0, list.indexOf(url)));
+      return;
+    }
     const yt = e.target.closest('[data-yt]');
     if (yt) {
       const f = document.createElement('iframe');
@@ -1604,7 +1725,7 @@ span.cf-eye:hover{background:none}
       else if (wrap.classList.contains('open')) { wrap.classList.remove('open'); react(id, 'like'); }
       else wrap.classList.add('open');
     }
-    else if (act === 'share') composer(null, posts.get(id));
+    else if (act === 'share') shareChoice(id);
     else if (act === 'link') sendLink(id);
     else if (act === 'approve') { b.disabled = true; call('review', { id, approve: true }).then(() => reviewed(id, 'Approved. It is on the newsfeed now.'), x => { b.disabled = false; fail(x); }); }
     else if (act === 'reject') rejectSheet(id);
