@@ -479,6 +479,11 @@ span.cf-eye:hover{background:none}
 .cf-cc{display:inline-flex;align-items:center;gap:4px}
 .cf-ph .cf-acts .cf-counts{gap:8px;padding:0 6px 0 4px;font-size:12.5px}
 .cf-ph .cf-acts .cf-act{gap:5px;font-size:13px !important}
+/* packed action row: counts on the left, Like / Comment / Share touching each other on the right */
+.cf-acts{justify-content:space-between;align-items:center}
+.cf-acts .cf-likewrap{flex:0 0 auto;margin-left:auto}
+.cf-acts .cf-act{flex:0 0 auto;padding:0 11px;gap:5px}
+.cf-ph .cf-acts .cf-act{padding:0 9px}
 `;
 
   let root = null, opts = null, boot = null, view = 'feed', viewArg = null, phone = false, seq = 0;
