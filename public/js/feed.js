@@ -6,6 +6,20 @@
   if (window.CCPCFeed) return;
 
   const REACT = { like: ['👍', 'Like'], love: ['❤️', 'Love'], haha: ['😂', 'Haha'], wow: ['😮', 'Wow'], sad: ['😢', 'Sad'], clap: ['👏', 'Bravo'] };
+  // Any other reaction is the emoji itself, typed or pasted from the keyboard (kept as the kind).
+  const rx = k => REACT[k] || [k, 'Reacted'];
+  const RX_EMOJI = /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20e3/u;
+  const RX_SEG = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null;
+  // The first emoji in what was typed, or ''.
+  function firstEmoji(text) {
+    const t = String(text || '').trim();
+    if (!t) return '';
+    const parts = RX_SEG ? [...RX_SEG.segment(t)].map(x => x.segment) : Array.from(t);
+    return parts.find(g => RX_EMOJI.test(g) && g.length <= 16 && !/[\p{L}]/u.test(g)) || '';
+  }
+  const RX_KEY = 'cfRxRecent';
+  const recentRx = () => { try { const a = JSON.parse(localStorage.getItem(RX_KEY) || '[]'); return Array.isArray(a) ? a.filter(k => typeof k === 'string' && !REACT[k]).slice(0, 5) : []; } catch (_) { return []; } };
+  const rememberRx = k => { if (REACT[k]) return; try { localStorage.setItem(RX_KEY, JSON.stringify([k, ...recentRx().filter(x => x !== k)].slice(0, 5))); } catch (_) { /* fine */ } };
   const ICON = {
     home: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
     user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
@@ -229,6 +243,14 @@ span.cf-eye:hover{background:none}
 .cf-likewrap.open .cf-picker{display:flex}
 .cf-picker button{width:42px;height:42px;font-size:26px !important;border-radius:50% !important;transition:transform .12s}
 .cf-picker button:hover{transform:scale(1.25)}
+.cf-picker{flex-wrap:wrap;max-width:min(calc(100vw - 24px),400px);border-radius:26px}
+.cf-picker .cf-more{font-size:24px !important;font-weight:800;color:var(--dim);background:var(--soft)}
+.cf-picker .cf-more[hidden]{display:none}
+.cf-rxin{display:flex;gap:6px;width:100%;padding:4px 4px 2px}.cf-rxin[hidden]{display:none}
+.cf-rxin input{flex:1;min-width:0;font-size:20px;padding:6px 10px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:inherit}
+.cf-picker .cf-rxin button{width:auto !important;height:auto !important;font-size:14px !important;font-weight:700;padding:6px 14px;border-radius:12px !important;border:0;background:var(--acc);color:#fff}
+.cf-picker .cf-rxin button:hover{transform:none}
+.cf-act[data-do=like]{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:manipulation}
 .cf-comments{border-top:1px solid var(--line);padding:10px 12px 12px;display:flex;flex-direction:column;gap:10px}
 .cf-c{display:flex;gap:8px}
 .cf-c.re{margin-left:42px}
@@ -954,7 +976,7 @@ span.cf-eye:hover{background:none}
     return boot.admin ? `<button type="button" class="cf-eye" data-do="viewers" title="Seen by ${p.views}">${icon('eye', 15)}${p.views}</button>` : `<span class="cf-eye" title="Seen by ${p.views}">${icon('eye', 15)}${p.views}</span>`;
   }
   function countsHtml(p) {
-    const top = Object.entries(p.reactions).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k]) => REACT[k][0]).join('');
+    const top = Object.entries(p.reactions).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k]) => rx(k)[0]).join('');
     if (!p.total && !p.comments) return '';
     return `<span>${p.total ? `<button type="button" class="cf-rx" data-do="reactors" title="See who reacted">${top} ${p.total}</button>` : ''}</span><span>${p.comments ? `${p.comments} comment${p.comments === 1 ? '' : 's'}` : ''}</span>`;
   }
@@ -1049,7 +1071,7 @@ span.cf-eye:hover{background:none}
     posts.set(p.id, p);
     const extra = (p.edited ? '<span>· Edited</span>' : '') + (p.is_pinned ? `<span>·</span>${icon('pin', 13)}` : '') + (p.is_public ? `<span>·</span>${icon('globe', 13)}` : '') + (p.status === 'approved' ? audChip(p) : '');
     const approved = p.status === 'approved';
-    const mine = p.mine ? REACT[p.mine] : null;
+    const mine = p.mine ? rx(p.mine) : null;
     let inner = '';
     if (p.share) inner = p.share.gone
       ? '<div class="cf-shared"><div class="cf-note" style="padding-top:0">The shared post is no longer available.</div></div>'
@@ -1063,8 +1085,9 @@ span.cf-eye:hover{background:none}
       ${p.can.review ? `<div class="cf-review"><button type="button" class="cf-btn pri" data-do="approve">Approve</button>${p.status === 'pending' ? '<button type="button" class="cf-btn" data-do="reject">Reject</button>' : ''}</div>` : ''}
       ${approved ? `<div class="cf-counts">${countsHtml(p)}</div>
       <div class="cf-acts">
-        ${boot.can.react ? `<div class="cf-likewrap"><div class="cf-picker">${Object.entries(REACT).map(([k, v]) => `<button type="button" data-react="${k}" aria-label="${v[1]}" title="${v[1]}">${v[0]}</button>`).join('')}</div>
-          <button type="button" class="cf-act${mine ? ' on' : ''}" data-do="like">${mine ? `<span>${mine[0]}</span>${mine[1]}` : `${icon('thumb')}Like`}</button></div>` : ''}
+        ${boot.can.react ? `<div class="cf-likewrap"><div class="cf-picker">${Object.entries(REACT).map(([k, v]) => `<button type="button" data-react="${k}" aria-label="${v[1]}" title="${v[1]}">${v[0]}</button>`).join('')}${recentRx().map(k => `<button type="button" data-react="${esc(k)}" aria-label="Reaction ${esc(k)}">${esc(k)}</button>`).join('')}<button type="button" class="cf-more" data-rxmore aria-label="Choose any emoji from the keyboard" title="Any emoji">+</button>
+            <form class="cf-rxin" hidden><input type="text" maxlength="24" enterkeyhint="done" autocomplete="off" placeholder="Type or paste an emoji" aria-label="Your own reaction"><button type="submit">React</button></form></div>
+          <button type="button" class="cf-act${mine ? ' on' : ''}" data-do="like" aria-haspopup="true" title="Click to like. Press and hold for more reactions.">${mine ? `<span>${mine[0]}</span>${mine[1]}` : `${icon('thumb')}Like`}</button></div>` : ''}
         <button type="button" class="cf-act" data-do="comments">${icon('comment')}Comment</button>
         ${(boot.can.share && boot.can.post) || (p.is_public && p.status === 'approved') ? `<button type="button" class="cf-act" data-do="share">${icon('share')}Share</button>` : ''}
       </div>
@@ -1077,7 +1100,7 @@ span.cf-eye:hover{background:none}
     el.querySelector('.cf-counts').innerHTML = countsHtml(p);
     const b = el.querySelector('[data-do=like]');
     if (b) {
-      const m = p.mine ? REACT[p.mine] : null;
+      const m = p.mine ? rx(p.mine) : null;
       b.classList.toggle('on', !!m);
       b.innerHTML = m ? `<span>${m[0]}</span>${m[1]}` : `${icon('thumb')}Like`;
     }
@@ -1086,6 +1109,7 @@ span.cf-eye:hover{background:none}
     const p = posts.get(id);
     const before = { mine: p.mine, total: p.total, reactions: { ...p.reactions } };
     const next = p.mine === kind ? null : kind;
+    if (next) rememberRx(next);
     if (p.mine) { if (!--p.reactions[p.mine]) delete p.reactions[p.mine]; p.total--; }
     if (next) { p.reactions[next] = (p.reactions[next] || 0) + 1; p.total++; }
     p.mine = next;
@@ -1122,14 +1146,14 @@ span.cf-eye:hover{background:none}
   let rxPop = null, rxTimer = 0, rxAnchor = null;
   function closeReactors() { clearTimeout(rxTimer); if (rxPop) { rxPop.remove(); rxPop = null; } rxAnchor = null; }
   function reactorsHtml(list) {
-    const kinds = Object.keys(REACT).filter(k => list.some(v => v.reaction === k));
-    return `<div class="cf-rxtabs"><button type="button" class="on" data-rk="">All ${list.length}</button>${kinds.map(k => `<button type="button" data-rk="${k}" title="${esc(REACT[k][1])}">${REACT[k][0]} ${list.filter(v => v.reaction === k).length}</button>`).join('')}</div><div class="cf-rxlist"></div>`;
+    const kinds = [...new Set(list.map(v => v.reaction))].sort((a, b) => list.filter(v => v.reaction === b).length - list.filter(v => v.reaction === a).length);
+    return `<div class="cf-rxtabs"><button type="button" class="on" data-rk="">All ${list.length}</button>${kinds.map(k => `<button type="button" data-rk="${k}" title="${esc(rx(k)[1])}">${rx(k)[0]} ${list.filter(v => v.reaction === k).length}</button>`).join('')}</div><div class="cf-rxlist"></div>`;
   }
   function reactorsWire(box, list, after) {
     const rows = box.querySelector('.cf-rxlist');
     const paint = kind => {
       const show = list.filter(v => !kind || v.reaction === kind);
-      rows.innerHTML = show.map(v => `<div class="cf-vrow">${avatar(v, 36)}<div class="t"><b>${esc(v.name)}</b><small>${esc(v.sub)}</small></div><span class="e" title="${esc((REACT[v.reaction] || [])[1] || '')}">${(REACT[v.reaction] || ['👍'])[0]}</span></div>`).join('');
+      rows.innerHTML = show.map(v => `<div class="cf-vrow">${avatar(v, 36)}<div class="t"><b>${esc(v.name)}</b><small>${esc(v.sub)}</small></div><span class="e" title="${esc(rx(v.reaction)[1])}">${esc(rx(v.reaction)[0])}</span></div>`).join('');
       if (after) after();
     };
     box.addEventListener('click', e => {
@@ -1665,8 +1689,54 @@ span.cf-eye:hover{background:none}
     spaces(bar, { ...cfg, go: k => (here(k) ? go_(k === 'school' ? 'feed' : k) : cfg.go(k)) }, active);
   }
 
+  let lpTimer = 0, lpDone = false, lpX = 0, lpY = 0;
+  function closePickers() {
+    root.querySelectorAll('.cf-likewrap.open').forEach(w => {
+      w.classList.remove('open');
+      const m = w.querySelector('[data-rxmore]'), f = w.querySelector('.cf-rxin');
+      if (m) m.hidden = false;
+      if (f) { f.hidden = true; f.querySelector('input').value = ''; }
+    });
+  }
+  function openPicker(wrap) { closePickers(); wrap.classList.add('open'); }
+  function holdWire() {
+    const likeBtn = e => e.target.closest && e.target.closest('[data-do="like"]');
+    root.addEventListener('pointerdown', e => {
+      const b = likeBtn(e);
+      if (!b || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      lpDone = false; clearTimeout(lpTimer); lpX = e.clientX; lpY = e.clientY;
+      lpTimer = setTimeout(() => {
+        lpDone = true;
+        openPicker(b.closest('.cf-likewrap'));
+        try { if (navigator.vibrate) navigator.vibrate(12); } catch (_) { /* fine */ }
+      }, 420);
+    });
+    const stop = () => clearTimeout(lpTimer);
+    root.addEventListener('pointerup', stop);
+    root.addEventListener('pointercancel', stop);
+    root.addEventListener('pointermove', e => { if (lpTimer && Math.hypot(e.clientX - lpX, e.clientY - lpY) > 10) stop(); });
+    // a long press on a phone would otherwise open the browser's own menu
+    root.addEventListener('contextmenu', e => { if (likeBtn(e)) e.preventDefault(); });
+    // keyboard: Up arrow (or Shift+Enter) opens the reactions
+    root.addEventListener('keydown', e => {
+      const b = likeBtn(e);
+      if (b && (e.key === 'ArrowUp' || (e.key === 'Enter' && e.shiftKey))) { e.preventDefault(); openPicker(b.closest('.cf-likewrap')); const f = b.closest('.cf-likewrap').querySelector('.cf-picker button'); if (f) f.focus(); }
+      if (e.key === 'Escape') closePickers();
+    });
+    root.addEventListener('submit', e => {
+      const f = e.target.closest && e.target.closest('.cf-rxin');
+      if (!f) return;
+      e.preventDefault();
+      const input = f.querySelector('input'), em = firstEmoji(input.value);
+      if (!em) { input.value = ''; input.placeholder = 'Please type an emoji'; input.focus(); return; }
+      const id = f.closest('.cf-post').dataset.id;
+      closePickers();
+      react(id, em);
+    });
+  }
+
   function onClick(e) {
-    if (!e.target.closest('.cf-likewrap')) root.querySelectorAll('.cf-likewrap.open').forEach(w => w.classList.remove('open'));
+    if (!e.target.closest('.cf-likewrap')) closePickers();
     const photo = e.target.closest('[data-photo]');
     if (photo) {
       // every photo of the post (or of the post it shares), opened at the one that was tapped
@@ -1688,7 +1758,9 @@ span.cf-eye:hover{background:none}
     const person = e.target.closest('[data-person]');
     if (person) { if (!openOwn(person.dataset.person)) go_('user', person.dataset.person); return; }
     const rb = e.target.closest('[data-react]');
-    if (rb) { rb.closest('.cf-likewrap').classList.remove('open'); react(rb.closest('.cf-post').dataset.id, rb.dataset.react); return; }
+    if (rb) { closePickers(); react(rb.closest('.cf-post').dataset.id, rb.dataset.react); return; }
+    const more = e.target.closest('[data-rxmore]');
+    if (more) { const w = more.closest('.cf-picker'); more.hidden = true; const f = w.querySelector('.cf-rxin'); f.hidden = false; f.querySelector('input').focus(); return; }
     const verdict = e.target.closest('[data-clubok],[data-clubno]');
     if (verdict) {
       if (verdict.disabled) return;
@@ -1720,10 +1792,11 @@ span.cf-eye:hover{background:none}
     else if (act === 'reactors') reactorsOpen(id, b);
     else if (act === 'audience') audienceEdit(id);
     else if (act === 'like') {
-      const wrap = b.closest('.cf-likewrap'), p = posts.get(id);
-      if (p.mine) react(id, p.mine);
-      else if (wrap.classList.contains('open')) { wrap.classList.remove('open'); react(id, 'like'); }
-      else wrap.classList.add('open');
+      // one click likes (or takes the reaction back); press and hold opens the other reactions
+      if (lpDone) { lpDone = false; return; }
+      const p = posts.get(id);
+      closePickers();
+      react(id, p.mine || 'like');
     }
     else if (act === 'share') shareChoice(id);
     else if (act === 'link') sendLink(id);
@@ -1869,6 +1942,7 @@ span.cf-eye:hover{background:none}
     root = el;
     root.classList.add('cf');
     root.addEventListener('click', onClick);
+    holdWire();
     root.addEventListener('mouseover', onRxOver);
     root.addEventListener('mouseout', onRxOut);
     // Enter sends a comment (Shift+Enter starts a new line); on a phone the keyboard key says "Send"
