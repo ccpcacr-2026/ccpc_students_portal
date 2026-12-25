@@ -454,6 +454,25 @@ span.cf-eye:hover{background:none}
 .cf-ph .cf-body{padding:9px 13px 12px}
 .cf-ph .cf-acts{padding:3px 4px}
 .cf-ph .cf-tabs{border-radius:10px 10px 0 0}
+/* tighter posts: the same information and buttons, less empty space around them */
+.cf-post{padding-top:10px}
+.cf-head{gap:9px;padding:0 14px}
+.cf-post .cf-dots{width:34px;height:34px}
+.cf-body{padding:6px 14px 8px;line-height:1.5}
+.cf-body.big{line-height:1.4}
+.cf-counts{padding:2px 14px 6px;min-height:0;font-size:12.5px}
+.cf-acts{padding:1px 6px}
+.cf-act{min-height:36px}
+.cf-main{gap:8px}
+.cf-grid.n1 img,.cf-video{max-height:min(68vh,460px)}
+.cf-shared{margin:0 14px 8px;padding-top:8px}
+.cf-status{margin:0 14px 8px;padding:8px 12px}
+.cf-review{padding:0 14px 10px}
+.cf-poll{margin:2px 14px 8px}
+.cf-ph .cf-head{padding:0 12px}
+.cf-ph .cf-body{padding:6px 12px 8px}
+.cf-ph .cf-acts{padding:1px 4px}
+.cf-ph .cf-main{gap:6px}
 `;
 
   let root = null, opts = null, boot = null, view = 'feed', viewArg = null, phone = false, seq = 0;
@@ -965,7 +984,7 @@ span.cf-eye:hover{background:none}
     return h;
   }
   function headHtml(author, at, extra, menu, eye) {
-    return `<div class="cf-head"><button type="button" data-person="${esc(author.id)}" aria-label="Open profile">${avatar(author, 42)}</button>
+    return `<div class="cf-head"><button type="button" data-person="${esc(author.id)}" aria-label="Open profile">${avatar(author, 38)}</button>
       <div class="cf-who"><button type="button" data-person="${esc(author.id)}"><b>${esc(author.name)}</b></button><small>${esc(author.sub)}<span>·</span>${esc(ago(at))}${extra || ''}</small></div>
       ${eye || ''}${menu ? `<button type="button" class="cf-dots" data-do="menu" aria-label="More options">${icon('more')}</button>` : ''}</div>`;
   }
