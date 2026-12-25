@@ -5505,6 +5505,14 @@
                     setInterval(_refreshNotificationBadge, 60 * 1000);
                     setInterval(_refreshMessageBadge, 45 * 1000);
                 }
+                // "Online now" check-in for the Admin server chip: on sign-in, then every 2 minutes while the page is showing.
+                if (!window._presencePollStarted) {
+                    window._presencePollStarted = true;
+                    const _ping = () => { if (!document.hidden && window._quizToken) portalFetch('ping_presence', {}).catch(() => {}); };
+                    _ping();
+                    setInterval(_ping, 2 * 60 * 1000);
+                    document.addEventListener('visibilitychange', _ping);
+                }
                 const _formSectionEpoch = uiEpoch;
                 portalFetch('get_permanent_tabs_config', {}).then(cfg => {
                     if (_formSectionEpoch !== uiEpoch) return; // logged out / UI rebuilt while loading

@@ -1034,6 +1034,19 @@ export async function POST(req) {
     return NextResponse.json({ result: 'success' });
   }
 
+  // "Online now" check-in. Only a signed-in student counts (an Admin looking in
+  // through View-as does not). Failing quietly: this must never get in the way.
+  if (action === 'ping_presence') {
+    if (who.role === 'student') {
+      try {
+        await sb('portal_presence?on_conflict=student_id', 'POST',
+          { student_id: String(who.id).slice(0, 64), last_seen_at: new Date().toISOString() },
+          { Prefer: 'resolution=merge-duplicates,return=minimal' });
+      } catch (_) { /* table not created yet, or a hiccup */ }
+    }
+    return NextResponse.json({ result: 'success' });
+  }
+
   if (action === 'mark_all_notifications_read') {
     const { student_id } = payload;
     if (!student_id) return NextResponse.json({ result: 'error', message: 'student_id required.' });
