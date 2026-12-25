@@ -473,6 +473,12 @@ span.cf-eye:hover{background:none}
 .cf-ph .cf-body{padding:6px 12px 8px}
 .cf-ph .cf-acts{padding:1px 4px}
 .cf-ph .cf-main{gap:6px}
+/* reaction + comment counts share the Like / Comment / Share row */
+.cf-acts .cf-counts{flex:0 0 auto;justify-content:flex-start;gap:10px;padding:0 10px 0 8px;min-height:0;font-size:13px;white-space:nowrap}
+.cf-acts .cf-counts>span{display:inline-flex;align-items:center}
+.cf-cc{display:inline-flex;align-items:center;gap:4px}
+.cf-ph .cf-acts .cf-counts{gap:8px;padding:0 6px 0 4px;font-size:12.5px}
+.cf-ph .cf-acts .cf-act{gap:5px;font-size:13px !important}
 `;
 
   let root = null, opts = null, boot = null, view = 'feed', viewArg = null, phone = false, seq = 0;
@@ -997,7 +1003,7 @@ span.cf-eye:hover{background:none}
   function countsHtml(p) {
     const top = Object.entries(p.reactions).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k]) => rx(k)[0]).join('');
     if (!p.total && !p.comments) return '';
-    return `<span>${p.total ? `<button type="button" class="cf-rx" data-do="reactors" title="See who reacted">${top} ${p.total}</button>` : ''}</span><span>${p.comments ? `${p.comments} comment${p.comments === 1 ? '' : 's'}` : ''}</span>`;
+    return `<span>${p.total ? `<button type="button" class="cf-rx" data-do="reactors" title="See who reacted">${top} ${p.total}</button>` : ''}</span><span>${p.comments ? `<span class="cf-cc" title="${p.comments} comment${p.comments === 1 ? '' : 's'}" aria-label="${p.comments} comment${p.comments === 1 ? '' : 's'}">${icon('comment', 14)}${p.comments}</span>` : ''}</span>`;
   }
   function noticeHtml(p) {
     return `<article class="cf-card cf-club" data-id="${esc(p.id)}">
@@ -1102,8 +1108,8 @@ span.cf-eye:hover{background:none}
       ${p.status === 'pending' ? `<div class="cf-status" style="margin-top:10px">${p.can.review ? 'This post is waiting for your approval.' : 'Waiting for approval. Only you and the approvers can see it.'}</div>` : ''}
       ${p.status === 'rejected' ? `<div class="cf-status no" style="margin-top:10px">Not approved${p.reject_reason ? ': ' + esc(p.reject_reason) : '.'}</div>` : ''}
       ${p.can.review ? `<div class="cf-review"><button type="button" class="cf-btn pri" data-do="approve">Approve</button>${p.status === 'pending' ? '<button type="button" class="cf-btn" data-do="reject">Reject</button>' : ''}</div>` : ''}
-      ${approved ? `<div class="cf-counts">${countsHtml(p)}</div>
-      <div class="cf-acts">
+      ${approved ? `<div class="cf-acts">
+        <div class="cf-counts">${countsHtml(p)}</div>
         ${boot.can.react ? `<div class="cf-likewrap"><div class="cf-picker">${Object.entries(REACT).map(([k, v]) => `<button type="button" data-react="${k}" aria-label="${v[1]}" title="${v[1]}">${v[0]}</button>`).join('')}${recentRx().map(k => `<button type="button" data-react="${esc(k)}" aria-label="Reaction ${esc(k)}">${esc(k)}</button>`).join('')}<button type="button" class="cf-more" data-rxmore aria-label="Choose any emoji from the keyboard" title="Any emoji">+</button>
             <form class="cf-rxin" hidden><input type="text" maxlength="24" enterkeyhint="done" autocomplete="off" placeholder="Type or paste an emoji" aria-label="Your own reaction"><button type="submit">React</button></form></div>
           <button type="button" class="cf-act${mine ? ' on' : ''}" data-do="like" aria-haspopup="true" title="Click to like. Press and hold for more reactions.">${mine ? `<span>${mine[0]}</span>${mine[1]}` : `${icon('thumb')}Like`}</button></div>` : ''}
