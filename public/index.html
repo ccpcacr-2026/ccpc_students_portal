@@ -5512,6 +5512,21 @@
                     _ping();
                     setInterval(_ping, 2 * 60 * 1000);
                     document.addEventListener('visibilitychange', _ping);
+                    // Which page is on screen, sent when it changes (names only).
+                    let _seen = '';
+                    setInterval(() => {
+                        if (document.hidden || !window._quizToken) return;
+                        const grid = document.getElementById('mobile-home-section');
+                        let page = 'Home';
+                        if (!grid || grid.classList.contains('hidden')) {
+                            const b = document.querySelector('.nav-item-btn.active span');
+                            page = b ? b.textContent.trim() : 'Home';
+                        }
+                        const key = window._quizToken + '|' + page + '|' + Math.floor(Date.now() / 120000);
+                        if (key === _seen) return;
+                        _seen = key;
+                        portalFetch('ping_page', { page }).catch(() => {});
+                    }, 3000);
                 }
                 const _formSectionEpoch = uiEpoch;
                 portalFetch('get_permanent_tabs_config', {}).then(cfg => {

@@ -1047,6 +1047,14 @@ export async function POST(req) {
     return NextResponse.json({ result: 'success' });
   }
 
+  if (action === 'ping_page') {
+    if (who.role === 'student') {
+      try { await sb('rpc/usage_page', 'POST', { p_student: String(who.id).slice(0, 64), p_page: String(payload?.page || '').slice(0, 80) }); }
+      catch (_) { /* never get in the student's way */ }
+    }
+    return NextResponse.json({ result: 'success' });
+  }
+
   if (action === 'mark_all_notifications_read') {
     const { student_id } = payload;
     if (!student_id) return NextResponse.json({ result: 'error', message: 'student_id required.' });
