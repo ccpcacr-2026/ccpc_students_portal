@@ -38,6 +38,12 @@
   .gy-fb{display:flex;gap:.35rem;margin-top:.35rem}
   .gy-fb button{border:1px solid #e2e8f0;background:#f8fafc;border-radius:999px;padding:.15rem .6rem;font-size:13px;cursor:pointer;color:#64748b;min-height:30px}
   .gy-fb button.on{background:#dcfce7;border-color:#86efac;color:#166534} .gy-fb button.on.no{background:#fee2e2;border-color:#fca5a5;color:#991b1b}
+  .gy-ask{align-self:flex-start;max-width:92%;background:#fff;border:1px solid #99f6e4;border-radius:14px;padding:.55rem .7rem;flex-shrink:0}
+  .gy-ask fieldset{border:0;margin:0;padding:0;min-width:0} .gy-ask legend{float:none;width:auto;font-size:13px;font-weight:800;color:#0f766e;padding:0;margin-bottom:.25rem}
+  .gy-ask label{display:flex;align-items:center;gap:.5rem;font-size:13px;min-height:34px;margin:0;cursor:pointer}
+  .gy-ask input{width:18px;height:18px;margin:0;accent-color:#0f766e;flex-shrink:0}
+  .gy-ask button{margin-top:.35rem;border:0;border-radius:10px;background:#0f766e;color:#fff;font-weight:800;font-size:13px;min-height:36px;padding:0 1.1rem;cursor:pointer} .gy-ask button:disabled{opacity:.5;cursor:default}
+  .gy-search{border:0;width:100%;height:64px;flex-shrink:0}
   .gy-chips{display:flex;flex-direction:column;gap:.35rem;align-self:flex-start;max-width:92%}
   .gy-chips .h{font-size:11px;font-weight:800;color:#64748b;letter-spacing:.02em}
   .gy-chip{text-align:left;border:1px solid #bfdbfe;background:#eff6ff;color:#1e40af;border-radius:14px;padding:.4rem .7rem;font-size:13px;font-weight:600;cursor:pointer;min-height:36px;line-height:1.35}
@@ -164,18 +170,44 @@
     body.appendChild(box); scroll();
   }
 
-  function feedback(node, logId, rating) {
+  // "Did this solve your problem?" under the newest answer: tick what applies, then send.
+  const ASK_EN = { q: 'Did this solve your problem?', send: 'Send', yes: 'Great, I am glad it helped. Ask me anything else about the portal.', no: 'Thank you. Tell me what you were trying to do, or what you see on your screen, and I will try again.',
+    o: [['solved', 'Yes, it solved it'], ['unclear', 'I still do not understand'], ['mismatch', 'My screen looks different'], ['steps', 'I need more steps'], ['wrong', 'It did not answer my question']] };
+  const ASK_BN = { q: 'আপনার সমস্যার সমাধান হয়েছে কি?', send: 'পাঠান', yes: 'শুনে ভালো লাগল। পোর্টাল নিয়ে আর কিছু জানার থাকলে জিজ্ঞেস করুন।', no: 'ধন্যবাদ। কী করতে চাইছিলেন বা স্ক্রিনে কী দেখছেন তা লিখুন, আমি আবার চেষ্টা করব।',
+    o: [['solved', 'হ্যাঁ, সমাধান হয়েছে'], ['unclear', 'এখনও বুঝতে পারিনি'], ['mismatch', 'আমার স্ক্রিন অন্যরকম'], ['steps', 'আরও ধাপ দরকার'], ['wrong', 'আমার প্রশ্নের উত্তর পাইনি']] };
+  const ANSWERED = ['faq', 'ai', 'topic', 'general'];
+  const clearAsk = () => body.querySelectorAll('.gy-ask').forEach(n => n.remove());
+  function askSolved(logId, answer) {
+    clearAsk();
     if (!logId) return;
-    const fb = document.createElement('div');
-    fb.className = 'gy-fb';
-    fb.innerHTML = '<button type="button" aria-label="This answer helped" title="This helped">👍</button><button type="button" class="no" aria-label="This answer did not help" title="This did not help">👎</button>';
-    const [up, down] = fb.children;
-    const mark = v => { up.className = v === 1 ? 'on' : ''; down.className = v === -1 ? 'on no' : 'no'; };
-    mark(rating);
-    const send = v => { mark(v); call('rate', { log_id: logId, value: v }).catch(() => {}); };
-    up.addEventListener('click', () => send(1));
-    down.addEventListener('click', () => send(-1));
-    node.appendChild(fb);
+    const t = /[\u0980-\u09FF]/.test(answer || '') ? ASK_BN : ASK_EN;
+    const box = document.createElement('form');
+    box.className = 'gy-ask';
+    box.innerHTML = '<fieldset><legend>' + esc(t.q) + '</legend>' + t.o.map(([k, l]) => '<label><input type="checkbox" value="' + k + '"> <span>' + esc(l) + '</span></label>').join('') + '</fieldset><button type="submit" disabled>' + esc(t.send) + '</button>';
+    const boxes = [...box.querySelectorAll('input')], go = box.querySelector('button');
+    box.addEventListener('change', e => {
+      // "solved" and the problems exclude each other
+      if (e.target.checked) boxes.forEach(c => { if (c !== e.target && (c.value === 'solved') !== (e.target.value === 'solved')) c.checked = false; });
+      go.disabled = !boxes.some(c => c.checked);
+    });
+    box.addEventListener('submit', async e => {
+      e.preventDefault();
+      const choices = boxes.filter(c => c.checked).map(c => c.value);
+      if (!choices.length) return;
+      go.disabled = true;
+      try { await call('feedback', { log_id: logId, choices }); } catch (err) { add('e', esc(err.message)); go.disabled = false; return; }
+      box.remove();
+      add('a', esc(choices[0] === 'solved' ? t.yes : t.no));
+    });
+    body.appendChild(box); scroll();
+  }
+  // Google's own search suggestions, shown as Google sends them, in a closed frame.
+  function searchBox(html) {
+    const f = document.createElement('iframe');
+    f.className = 'gy-search'; f.title = 'Google Search suggestions';
+    f.setAttribute('sandbox', 'allow-popups allow-popups-to-escape-sandbox');
+    f.srcdoc = '<base target="_blank">' + html;
+    body.appendChild(f); scroll();
   }
 
   const sleep = ms => new Promise(res => setTimeout(res, ms));
@@ -196,7 +228,9 @@
       dots.remove();
       m = add('a', esc(parts[i]));
     }
-    if (r.source === 'faq' || r.source === 'ai' || r.source === 'topic') feedback(m, r.log_id, 0);
+    if (r.search) searchBox(r.search);
+    if (r.note) add('a', esc(r.note));
+    if (ANSWERED.includes(r.source)) askSolved(r.log_id, r.answer);
     lastFaq = r.faq_id || null;
     if (r.actions && r.actions.length) showMe(r.actions);
     if (r.related && r.related.length) chips('You may also ask', r.related, pick);
@@ -206,7 +240,7 @@
   async function ask(text, faqId) {
     const q = String(text || '').trim();
     if (!q || busy) return;
-    busy = true; sendBtn.disabled = true; hideSug(); clearChips();
+    busy = true; sendBtn.disabled = true; hideSug(); clearChips(); clearAsk();
     add('u', esc(q));
     const wait = add('a', dotsHtml);
     const t0 = Date.now();
@@ -254,10 +288,11 @@
       const d = dayLabel(h.at);
       if (d && d !== day) { day = d; const t = document.createElement('div'); t.className = 'gy-day'; t.textContent = d; body.appendChild(t); }
       add('u', esc(h.question));
-      if (h.answer) { const m = add('a', esc(h.answer)); if (['faq', 'ai', 'topic'].includes(h.source)) feedback(m, h.id, h.rating || 0); }
+      if (h.answer) add('a', esc(h.answer));
     });
     const last = items[items.length - 1];
     lastFaq = last && last.faq_id || null;
+    if (last && ANSWERED.includes(last.source) && !last.rating) askSolved(last.id, last.answer);
     add('a', items.length ? 'Welcome back! What would you like to know?' : (cfg.portal === 'students' ? 'Hi! I am Gyany. 😊 Ask me how to do something in the portal, in your own words, and I will explain the steps.' : 'Hello! I am Gyany, the portal help assistant. Ask me how to find a screen or complete a task, in your own words.'));
     try { const s = await call('suggest', { q: '' }); chips(items.length ? 'Popular questions' : 'Try asking', s.items, pick); } catch (_) { /* optional */ }
     loaded = true; scroll();
