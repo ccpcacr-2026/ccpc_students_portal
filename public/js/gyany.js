@@ -3,7 +3,7 @@
    The browser sends what the person types plus the NAMES of the menus, tabs and buttons on their screen (never
    records, table rows, numbers or what is typed in a field). An Admin can switch the screen names off.
    The same file is used by the staff portal and the student portal; each starts it with its own settings:
-     GYANY.start({ endpoint, portal, auth: () => ({ user_id }) | ({ token }) | null, lift: <px>, screen: { page, menu, menuHidden, tabs, area } }) */
+     GYANY.start({ endpoint, portal, lacking: () => [menu keys], auth: () => ({ user_id }) | ({ token }) | null, lift: <px>, screen: { page, menu, menuHidden, tabs, area } }) */
 (function () {
   'use strict';
   if (window.GYANY) return;
@@ -111,6 +111,8 @@
       buttons: area ? named([...area.querySelectorAll('button,[role=button],a.btn,.btn')].filter(e => !e.closest(SKIP) && !inData(e)), true) : [],
     };
   }
+  // The menus this person does not have (the portal tells us), so Gyany does not explain screens they cannot open.
+  const lacking = () => { try { return cfg.lacking ? cfg.lacking() : undefined; } catch (_) { return undefined; } };
   function collectScreen() {
     try {
       const g = gather(); if (!g) return undefined;
@@ -245,7 +247,7 @@
     const wait = add('a', dotsHtml);
     const t0 = Date.now();
     try {
-      const r = await call('ask', { question: q, faq_id: faqId || undefined, prev_faq_id: lastFaq || undefined, screen: collectScreen() });
+      const r = await call('ask', { question: q, faq_id: faqId || undefined, prev_faq_id: lastFaq || undefined, screen: collectScreen(), lacking: lacking() });
       const parts = chunks(r.answer);
       const left = pause(parts[0]) - (Date.now() - t0);
       if (left > 0) await sleep(left);
@@ -263,7 +265,7 @@
     const seq = ++sugSeq;
     sugTimer = setTimeout(async () => {
       try {
-        const r = await call('suggest', { q });
+        const r = await call('suggest', { q, lacking: lacking() });
         if (seq !== sugSeq || !input.value.trim()) return;
         sugBox.innerHTML = '';
         (r.items || []).forEach(it => {
@@ -294,7 +296,7 @@
     lastFaq = last && last.faq_id || null;
     if (last && ANSWERED.includes(last.source) && !last.rating) askSolved(last.id, last.answer);
     add('a', items.length ? 'Welcome back! What would you like to know?' : (cfg.portal === 'students' ? 'Hi! I am Gyany. 😊 Ask me how to do something in the portal, in your own words, and I will explain the steps.' : 'Hello! I am Gyany, the portal help assistant. Ask me how to find a screen or complete a task, in your own words.'));
-    try { const s = await call('suggest', { q: '' }); chips(items.length ? 'Popular questions' : 'Try asking', s.items, pick); } catch (_) { /* optional */ }
+    try { const s = await call('suggest', { q: '', lacking: lacking() }); chips(items.length ? 'Popular questions' : 'Try asking', s.items, pick); } catch (_) { /* optional */ }
     loaded = true; scroll();
   }
 
