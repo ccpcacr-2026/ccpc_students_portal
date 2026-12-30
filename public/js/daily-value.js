@@ -71,11 +71,12 @@
       var nav = el('bottom-nav-container'); bar.style.bottom = (nav ? nav.offsetHeight : 0) + 'px';
     }
     var label = value ? (value.upcoming ? 'Next value' : 'Today’s value') : 'Add values';
-    var text = value ? [value.title_bn || value.title, value.title_bn && value.title !== value.title_bn ? value.title : '', (value.detail || '').replace(/\s+/g, ' ').slice(0, 220)].filter(Boolean).join('  •  ') : 'No values in the list yet. Tap to add them.';
+    var text = value ? [value.title_bn || value.title, value.title_bn && value.title !== value.title_bn ? value.title : '', (value.detail || '').replace(/\s+/g, ' ').trim()].filter(Boolean).join('  •  ') : 'No values in the list yet. Tap to add them.';
     bar.innerHTML = '<button type="button" id="dvBtn">★ ' + esc(label) + '</button><button type="button" id="dvTrack" aria-label="' + esc(label + ': ' + text) + '"><span id="dvMove">' + esc(text) + '</span></button>';
-    var secs = Math.max(18, Math.round(text.length / 6));
+    // one steady speed whatever the length, and the first words already on screen at the start
+    var whole = el('dvMove').offsetWidth || 1, seen = el('dvTrack').clientWidth * 0.75, secs = Math.max(12, whole / 60);
     el('dvMove').style.animationDuration = secs + 's';
-    el('dvMove').style.animationDelay = -secs * 0.22 + 's';   // the words are already on screen at the start
+    el('dvMove').style.animationDelay = -secs * Math.min(seen / whole, 0.9) + 's';
     el('dvBtn').onclick = el('dvTrack').onclick = function () { if (value) focusCard(); else manager(); };
   }
 
