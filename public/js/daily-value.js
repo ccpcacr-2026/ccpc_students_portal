@@ -9,6 +9,11 @@
   var el = function (id) { return document.getElementById(id); };
   var dateText = function (iso) { var d = new Date(iso + 'T00:00:00'); return isNaN(d) ? iso : d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); };
 
+  // Each weekday has its own colour (Sunday first): the two ends of the card's heading and a light tint for its text area.
+  var DAY_COLOURS = [['#b91c1c', '#9d174d', '#fef2f2'], ['#1d4ed8', '#3730a3', '#eff6ff'], ['#047857', '#115e59', '#ecfdf5'],
+    ['#6d28d9', '#86198f', '#f5f3ff'], ['#c2410c', '#92400e', '#fff7ed'], ['#0e7490', '#1e40af', '#ecfeff'], ['#be185d', '#6b21a8', '#fdf2f8']];
+  function dayColour() { var d = new Date((value && value.date) + 'T00:00:00'); return DAY_COLOURS[isNaN(d) ? 1 : d.getDay()]; }
+
   function call(action, data) {
     var opts = STAFF
       ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store', body: JSON.stringify(Object.assign({ action: action }, data || {})) }
@@ -77,6 +82,8 @@
     var whole = el('dvMove').offsetWidth || 1, seen = el('dvTrack').clientWidth * 0.75, secs = Math.max(12, whole / 60);
     el('dvMove').style.animationDuration = secs + 's';
     el('dvMove').style.animationDelay = -secs * Math.min(seen / whole, 0.9) + 's';
+    var c = dayColour();
+    el('dvBtn').style.background = c[0]; el('dvBtn').style.color = '#fff'; bar.style.borderTop = '3px solid ' + c[0];
     el('dvBtn').onclick = el('dvTrack').onclick = function () { if (value) focusCard(); else manager(); };
   }
 
@@ -98,7 +105,10 @@
       + '<div class="d">' + esc(dateText(value.date)) + ' · ' + value.number + ' of ' + value.total + '</div></div>'
       + '<div class="dv-body">' + esc(value.detail) + '</div>'
       + '<div class="dv-foot"><button type="button" class="dv-b" data-size>A+ Bigger text</button>' + (manage ? '<button type="button" class="dv-b" data-manage>Manage values</button>' : '') + '<button type="button" class="dv-b pri" data-close>Close</button></div>');
-    var body = o.querySelector('.dv-body'), size = 15;
+    var c = dayColour(), body = o.querySelector('.dv-body'), size = 15, main = o.querySelector('[data-close]');
+    o.querySelector('.dv-head').style.background = 'linear-gradient(135deg,' + c[0] + ',' + c[1] + ')';
+    body.style.background = c[2];
+    main.style.background = main.style.borderColor = c[0];
     o.querySelector('[data-size]').onclick = function () { size = size >= 24 ? 15 : size + 3; body.style.fontSize = size + 'px'; };
     o.querySelector('[data-close]').onclick = function () { close('dvCard'); };
     var m = o.querySelector('[data-manage]'); if (m) m.onclick = function () { close('dvCard'); manager(); };
