@@ -1454,6 +1454,7 @@
             `<button type="button" class="btn btn-sm rounded-pill fw-800 px-3" style="font-size:0.72rem;${isActive ? 'background:#10b981;color:#fff;border:none' : 'background:#f0fdf4;color:#047857;border:1px solid #d1fae5'}" onclick="${onclick}">${label}</button>`;
         host.innerHTML = pill('Live', !activeWeekday, 'loadPresentStatus()') +
             SCHEDULE_WEEKDAYS.map(w => pill(w.slice(0,3), activeWeekday === w, `loadPresentStatus('${w}')`)).join('') +
+            pill('Full week', activeWeekday === 'Week', "loadPresentStatus('Week')") +
             `<button type="button" class="btn btn-sm rounded-pill fw-800 px-3" style="font-size:0.72rem;background:#fff;color:#047857;border:1px solid #10b981" onclick="openLessonPlanPrint()"><i class="bi bi-printer me-1"></i>Print class plan</button>`;
     }
 
@@ -1531,6 +1532,21 @@
         const p = String(name).split('-'), groups = { Sc: 'Science', BS: 'Business Studies', HUM: 'Humanities' };
         return (p.length === 3 && groups[p[1]] ? `${p[0]}-${p[2]} · ${groups[p[1]]}` : String(name)).replace(/</g, '&lt;');
     }
+    // Full week: on a phone one card a day, on a wide screen days down the side and periods across.
+    function renderWeekRoutine(week) {
+        const esc = v => String(v == null ? '' : v).replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
+        const periods = Object.keys((week[0] || {}).routine || {}).filter(p => week.some(d => d.routine[p]));
+        if (!periods.length) return `<div class="alert alert-warning rounded-4 fw-800">No periods in this routine yet.</div>`;
+        const today = new Date().toLocaleDateString('en-US', { weekday: 'long' });
+        if (window.innerWidth < 768) {
+            return week.map(d => `<div class="routine-wrap mb-3 p-2" style="${d.weekday === today ? 'border:2px solid #10b981' : ''}">
+                <div class="fw-800 px-2 py-1" style="color:#064e3b">${d.weekday}${d.weekday === today ? ' · today' : ''}</div>
+                ${periods.map(p => { const x = d.routine[p]; return `<div class="d-flex gap-2 align-items-center px-2 py-1" style="border-top:1px solid #ecfdf5"><span class="period-badge" style="min-width:58px;text-align:center">${esc(p)}</span><div style="min-width:0"><span class="routine-subject-text">${x ? esc(x.subject) : '—'}</span>${x && x.teacher ? `<span class="routine-teacher-text d-block">${esc(x.teacher)}</span>` : ''}</div></div>`; }).join('')}
+            </div>`).join('');
+        }
+        return `<div class="routine-wrap" style="overflow-x:auto"><table class="table table-bordered align-middle mb-0"><thead><tr><th>Day</th>${periods.map(p => `<th>${esc(p)}</th>`).join('')}</tr></thead><tbody>${week.map(d => `<tr style="${d.weekday === today ? 'background:#ecfdf5' : ''}"><th style="color:#064e3b">${d.weekday}</th>${periods.map(p => { const x = d.routine[p]; return `<td><span class="routine-subject-text">${x ? esc(x.subject) : '—'}</span>${x && x.teacher ? `<span class="routine-teacher-text d-block">${esc(x.teacher)}</span>` : ''}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>`;
+    }
+
     function loadPresentStatus(weekday) {
         const container = document.getElementById('present-status-section');
         if (!container) return;
@@ -1546,6 +1562,12 @@
             // The record does not say which routine is yours (no group, or honours): choose it here.
             const chooser = options.length > 1 ? `<div class="mb-3"><label class="fw-800 mb-1 d-block" style="font-size:.85rem">Choose your class</label><select class="form-select rounded-4 fw-800" style="min-height:48px" onchange="pickRoutineClass(this.value, '${weekday || ''}')"><option value="">Select…</option>${options.map(o => `<option value="${o.replace(/"/g, '&quot;')}"${o === res.class_name ? ' selected' : ''}>${routineClassLabel(o)}</option>`).join('')}</select></div>` : '';
             if (!res.class_name) { container.innerHTML = chooser; return; }
+            if (res.week) { container.innerHTML = chooser + renderWeekRoutine(res.week); return; }
+            if (res.holiday) {
+                const why = String(res.holiday).replace(/[&<>]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;' }[c]));
+                container.innerHTML = chooser + `<div class="live-now-card break-card"><div style="position:relative;z-index:1"><span class="live-tag"><i class="bi bi-brightness-high-fill me-1"></i>Holiday</span><h3 class="live-subject mt-3" style="font-size:1.3rem">${why}</h3><p class="live-teacher mt-2">No classes today.</p><button type="button" class="btn btn-light rounded-pill fw-800 px-4" style="min-height:44px" onclick="loadPresentStatus('Week')">See the week's routine</button></div></div>`;
+                return;
+            }
             const routine = res.routine;
             const meta = res.meta || {};
             const todayWeekday = new Date().toLocaleDateString('en-US', { weekday: 'long' });

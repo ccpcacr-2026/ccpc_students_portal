@@ -194,6 +194,24 @@ async function _studentSlots(student, pick, dayIdx = -1) {
   return { section, options, chosen, slots };
 }
 
+// One day's slots as the eight periods of the routine.
+function _dayRoutine(slots, names, section) {
+  const routine = { '1st': null, '2nd': null, '3rd': null, '4th/Jr': null, '4th/Sr': null, '5th': null, '6th': null, '7th': null };
+  for (const slot of slots) {
+    const periodKey = ROUTINE_SLOT_PERIOD_KEY[slot.period_label] || slot.period_label;
+    if (!(periodKey in routine) || routine[periodKey]) continue; // first match wins
+    const display = (slot.teacher_shortnames || []).map((sn, i) => names[(slot.teacher_ids || [])[i]] || sn).join('/');
+    // The master weekly routine: never "adjusted".
+    routine[periodKey] = { subject: slot.subject || '', teacher: display, originalTeacher: display, isAdjusted: false };
+  }
+  return _sectionPeriods(routine, section);
+}
+// College and honours have one break period, not the school's junior and senior tiffin.
+function _sectionPeriods(routine, section) {
+  return section === 'school' ? routine
+    : Object.fromEntries(Object.entries(routine).filter(([k]) => k !== '4th/Jr').map(([k, v]) => [k === '4th/Sr' ? '4th' : k, v]));
+}
+
 // The planned lessons of one class for a stretch of dates (the student's own class; a student group's plan replaces the class plan).
 async function _lessonPlanRows(student, pick, from, to, who) {
   const { slots } = await _studentSlots(student, pick);
@@ -3147,21 +3165,28 @@ export async function POST(req) {
       if (who?.role === 'student') student = (await ownClass()) || student;
       if (!student.class) return NextResponse.json({ result: 'error', message: 'class_name required.' });
 
+      // The whole week of the published routine, Sunday to Thursday.
+      if (weekday === 'Week') {
+        const { section, options, chosen, slots } = await _studentSlots(student, payload.pick);
+        const names = await _resolveTeacherNames(slots);
+        const week = WEEKDAY_NAMES.slice(0, 5).map((day, dayIdx) => ({ weekday: day, routine: _dayRoutine(slots.filter(x => x.day_of_week === dayIdx), names, section) }));
+        return NextResponse.json({ result: 'success', week, class_name: chosen, options });
+      }
+
       const targetWeekday = weekday || WEEKDAY_NAMES[new Date(Date.now() + 6 * 3600e3).getUTCDay()];
       const dayIdx = WEEKDAY_NAMES.findIndex(d => d.toLowerCase() === String(targetWeekday).toLowerCase());
       const { section, options, chosen, slots } = await _studentSlots(student, payload.pick, dayIdx);
 
-      const teacherNameById = await _resolveTeacherNames(slots);
-      const routine = { '1st': null, '2nd': null, '3rd': null, '4th/Jr': null, '4th/Sr': null, '5th': null, '6th': null, '7th': null };
-      for (const slot of slots) {
-        const periodKey = ROUTINE_SLOT_PERIOD_KEY[slot.period_label] || slot.period_label;
-        if (!(periodKey in routine) || routine[periodKey]) continue; // first match wins
-        const display = (slot.teacher_shortnames || []).map((sn, i) => teacherNameById[(slot.teacher_ids || [])[i]] || sn).join('/');
-        // No daily-substitution layer in routine_slots (that's the separate,
-        // still-Sheets-backed Adjustment Board, intentionally untouched) —
-        // this is always the master weekly routine, never "adjusted".
-        routine[periodKey] = { subject: slot.subject || '', teacher: display, originalTeacher: display, isAdjusted: false };
+      // With no weekday picked this is "today": a calendar holiday or the weekly holiday is said so, not shown as a running day.
+      let holiday = null;
+      if (!weekday) {
+        const today = new Date(Date.now() + 6 * 3600e3).toISOString().slice(0, 10);
+        const why = await sb('rpc/day_off_reason', 'POST', { sec: section, d: today }, _TH).catch(() => null);
+        if (typeof why === 'string' && why) holiday = why;
       }
+
+      const teacherNameById = await _resolveTeacherNames(slots);
+      const routine = _dayRoutine(slots, teacherNameById, 'school');
 
       // The lesson planned for each class on that date (Lesson Distribution in the teachers' portal).
       // A lesson is shown only when its plan is not hidden. A student in a student group sees the
@@ -3169,11 +3194,7 @@ export async function POST(req) {
       const lessonDate = _routineDate(payload.date, weekday);
       try { await _attachLessons(routine, slots, lessonDate, who); } catch (e) { /* the routine still shows without lessons */ }
 
-      // College and honours have one break period, not the school's junior and senior tiffin.
-      const shown = section === 'school' ? routine
-        : Object.fromEntries(Object.entries(routine).filter(([k]) => k !== '4th/Jr').map(([k, v]) => [k === '4th/Sr' ? '4th' : k, v]));
-
-      return NextResponse.json({ result: 'success', routine: shown, class_name: chosen, options, meta: { source: 'routine_slots', weekday: targetWeekday, date: lessonDate } });
+      return NextResponse.json({ result: 'success', routine: _sectionPeriods(routine, section), holiday, class_name: chosen, options, meta: { source: 'routine_slots', weekday: targetWeekday, date: lessonDate } });
     } catch (e) {
       return NextResponse.json({ result: 'error', message: 'Routine lookup failed: ' + e.message });
     }
