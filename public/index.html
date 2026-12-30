@@ -1480,7 +1480,7 @@
             const msg = box.querySelector('#lp-msg'), b = box.querySelector('#lp-go');
             msg.textContent = ''; b.disabled = true;
             try {
-                const res = await portalFetch('get_lesson_plan_print', { class_name: loggedInStudent.class, section: loggedInStudent.section, from: box.querySelector('#lp-from').value, to: box.querySelector('#lp-to').value });
+                const res = await portalFetch('get_lesson_plan_print', { class_name: loggedInStudent.class, section: loggedInStudent.section, group: loggedInStudent.group, session: loggedInStudent.session, pick: pickedRoutineClass() || undefined, from: box.querySelector('#lp-from').value, to: box.querySelector('#lp-to').value });
                 if (res.result !== 'success') { msg.textContent = res.message || 'Could not load the plan.'; return; }
                 if (!res.rows.length) { msg.textContent = 'No lessons are planned for these dates yet.'; return; }
                 const DAYS = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'], MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -1524,6 +1524,13 @@
         return html;
     }
 
+    const routinePickKey = () => 'ccpc_routine_class_' + ((loggedInStudent && loggedInStudent.student_id) || '');
+    function pickedRoutineClass() { try { return localStorage.getItem(routinePickKey()) || ''; } catch (e) { return ''; } }
+    function pickRoutineClass(name, weekday) { try { localStorage.setItem(routinePickKey(), name); } catch (e) {} loadPresentStatus(weekday || undefined); }
+    function routineClassLabel(name) {
+        const p = String(name).split('-'), groups = { Sc: 'Science', BS: 'Business Studies', HUM: 'Humanities' };
+        return (p.length === 3 && groups[p[1]] ? `${p[0]}-${p[2]} · ${groups[p[1]]}` : String(name)).replace(/</g, '&lt;');
+    }
     function loadPresentStatus(weekday) {
         const container = document.getElementById('present-status-section');
         if (!container) return;
@@ -1532,8 +1539,13 @@
         }
         renderWeekdayPicker(weekday);
         container.innerHTML = `<div class="text-center p-5"><div class="spinner-border spinner-border-sm" style="color:#10b981"></div></div>`;
-        portalFetch('get_class_routine', { class_name: loggedInStudent.class, section: loggedInStudent.section, weekday: weekday || undefined }).then(res => {
+        portalFetch('get_class_routine', { class_name: loggedInStudent.class, section: loggedInStudent.section, group: loggedInStudent.group, session: loggedInStudent.session, pick: pickedRoutineClass() || undefined, weekday: weekday || undefined }).then(res => {
             if (res.result !== 'success') { container.innerHTML = `<div class="alert alert-danger rounded-4 fw-800">${res.message}</div>`; return; }
+            const options = res.options || [];
+            if (!options.length) { container.innerHTML = `<div class="alert alert-warning rounded-4 fw-800">The routine for your class has not been published yet.</div>`; return; }
+            // The record does not say which routine is yours (no group, or honours): choose it here.
+            const chooser = options.length > 1 ? `<div class="mb-3"><label class="fw-800 mb-1 d-block" style="font-size:.85rem">Choose your class</label><select class="form-select rounded-4 fw-800" style="min-height:48px" onchange="pickRoutineClass(this.value, '${weekday || ''}')"><option value="">Select…</option>${options.map(o => `<option value="${o.replace(/"/g, '&quot;')}"${o === res.class_name ? ' selected' : ''}>${routineClassLabel(o)}</option>`).join('')}</select></div>` : '';
+            if (!res.class_name) { container.innerHTML = chooser; return; }
             const routine = res.routine;
             const meta = res.meta || {};
             const todayWeekday = new Date().toLocaleDateString('en-US', { weekday: 'long' });
@@ -1551,6 +1563,7 @@
                         label: meta.weekday || weekday,
                         note: `Master routine for ${meta.weekday || weekday} — doesn't include today's swaps or substitutions.`,
                       });
+                container.insertAdjacentHTML('afterbegin', chooser);
                 return;
             }
 

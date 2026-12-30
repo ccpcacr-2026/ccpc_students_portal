@@ -1,4 +1,5 @@
 import { studentClassOf } from '../../../lib/exam-match.mjs';
+import { routineClassesFor, routineSectionOf } from '../../../lib/student-routine.mjs';
 import { NextResponse } from 'next/server';
 import { signQuizToken } from '../../../lib/quiz-token.mjs';
 import { signViewAs, verifyViewAs } from '../../../lib/viewas-token.mjs';
@@ -177,27 +178,26 @@ function _routineDate(given, weekday) {
   if (want < 0) return today;
   return new Date(dhaka.getTime() + (want - dhaka.getUTCDay()) * 86400e3).toISOString().slice(0, 10);
 }
-// Every spelling the routine may use for one class-section ("VI-A", "6A", "Six-A" ...).
-function _routineClassKeys(class_name, section) {
-  const romanMap = { '1':'I','2':'II','3':'III','4':'IV','5':'V','6':'VI','7':'VII','8':'VIII','9':'IX','10':'X' };
-  const englishMap = { '1':'one','2':'two','3':'three','4':'four','5':'five','6':'six','7':'seven','8':'eight','9':'nine','10':'ten' };
-  const arabicMap = Object.fromEntries(Object.entries(romanMap).map(([k, v]) => [v, k]));
-  const englishToArabic = Object.fromEntries(Object.entries(englishMap).map(([k, v]) => [v, k]));
-  const clean = v => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-  const keys = new Set([clean(`${class_name}-${section}`), clean(`${class_name}${section}`)]);
-  let base = null;
-  if (romanMap[class_name]) base = class_name;
-  else if (arabicMap[String(class_name).toUpperCase()]) base = arabicMap[String(class_name).toUpperCase()];
-  else if (englishToArabic[String(class_name).toLowerCase()]) base = englishToArabic[String(class_name).toLowerCase()];
-  if (base) [base, romanMap[base], englishMap[base]].forEach(f => { if (f) { keys.add(clean(`${f}-${section}`)); keys.add(clean(`${f}${section}`)); } });
-  return { keys, clean };
+// The student's own routine class (school, college or honours) and its periods. When the school's record is not enough to
+// say which one (no group, honours), `options` lists the possible ones and `pick` is the student's choice among them.
+async function _studentSlots(student, pick, dayIdx = -1) {
+  const section = routineSectionOf(student.class);
+  const [all, latest] = await Promise.all([
+    sb(`routine_slots?section=eq.${section}&select=*&limit=5000`, 'GET', null, _TH),
+    section === 'college' && student.session
+      ? sb('students_data?class=eq.Eleven&session=like.20*&select=session&order=session.desc&limit=1') : null,
+  ]);
+  const rows = Array.isArray(all) ? all : [];
+  const options = routineClassesFor(student, rows.map(x => x.class_name), Array.isArray(latest) && latest[0] ? latest[0].session : null);
+  const chosen = options.includes(pick) ? pick : options.length === 1 ? options[0] : null;
+  const slots = rows.filter(x => x.class_name === chosen && (dayIdx < 0 || x.day_of_week === dayIdx));
+  return { section, options, chosen, slots };
 }
+
 // The planned lessons of one class for a stretch of dates (the student's own class; a student group's plan replaces the class plan).
-async function _lessonPlanRows(className, section, from, to, who) {
-  const { keys, clean } = _routineClassKeys(className, section);
-  const slotsRaw = await sb('routine_slots?section=eq.school&select=class_name,subject,teacher_ids,teacher_shortnames', 'GET', null, _TH);
-  const slots = (Array.isArray(slotsRaw) ? slotsRaw : []).filter(x => keys.has(clean(x.class_name)));
-  if (!slots.length) return { class_name: className + (section ? '-' + section : ''), rows: [] };
+async function _lessonPlanRows(student, pick, from, to, who) {
+  const { slots } = await _studentSlots(student, pick);
+  if (!slots.length) return { class_name: student.class + (student.section ? '-' + student.section : ''), rows: [] };
   const classNames = [...new Set(slots.map(x => x.class_name))];
   const names = await _resolveTeacherNames(slots);
   const teachers = new Map();
@@ -946,7 +946,7 @@ export async function POST(req) {
   if (refused) return NextResponse.json({ result: 'error', code: refused.code, message: refused.message }, { status: refused.status });
   // A student's class and section come from the school's records, not from the page.
   const ownClass = async () => {
-    const rows = await sb(`students_data?student_id=eq.${encodeURIComponent(who.id)}&select=class,section`);
+    const rows = await sb(`students_data?student_id=eq.${encodeURIComponent(who.id)}&select=class,section,group,session`);
     return (Array.isArray(rows) && rows[0]) || null;
   };
   if (who?.role === 'student' && (action === 'get_student_forum_posts' || action === 'get_student_diary_entries')) {
@@ -3123,15 +3123,15 @@ export async function POST(req) {
     const from = String(payload.from || ''), to = String(payload.to || '');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || to < from) return NextResponse.json({ result: 'error', message: 'Pick the first and the last date.' });
     if ((Date.parse(to) - Date.parse(from)) / 86400e3 > 370) return NextResponse.json({ result: 'error', message: 'Pick a shorter period (up to one year).' });
-    let cls = payload.class_name, sec = payload.section;
+    let student = { class: payload.class_name, section: payload.section || '', group: payload.group, session: payload.session };
     if (who?.role === 'student') {               // a student only ever gets their own class, from the school's records
       const mine = await ownClass();
       if (!mine?.class) return NextResponse.json({ result: 'error', message: 'Could not verify your class.' });
-      cls = mine.class; sec = mine.section || '';
+      student = mine;
     }
-    if (!cls) return NextResponse.json({ result: 'error', message: 'class_name required.' });
+    if (!student.class) return NextResponse.json({ result: 'error', message: 'class_name required.' });
     try {
-      const r = await _lessonPlanRows(cls, sec || '', from, to, who);
+      const r = await _lessonPlanRows(student, payload.pick, from, to, who);
       return NextResponse.json({ result: 'success', class_name: r.class_name, rows: r.rows, from, to });
     } catch (e) {
       return NextResponse.json({ result: 'error', message: 'Lesson plan lookup failed: ' + e.message });
@@ -3139,45 +3139,17 @@ export async function POST(req) {
   }
 
   if (action === 'get_class_routine') {
-    const { class_name, section, weekday } = payload;
-    if (!class_name) return NextResponse.json({ result: 'error', message: 'class_name required.' });
+    const { weekday } = payload;
     try {
-      // Postgres-backed (teacher_staff.routine_slots), replacing the old
-      // live Google Sheet read — published once by an Admin/Cord via
-      // ccpc-teachers' "Print Routines" tool (Routine module), auto-matched
-      // to real teacher accounts by shortname. `routine_section` (school/
-      // college/honours) is a DIFFERENT axis from `section` above (which is
-      // this student's own class-section letter, e.g. "A") — defaults to
-      // 'school' since this portal doesn't currently send one.
-      const routineSection = ROUTINE_SECTION_KEYS.includes(payload.routine_section) ? payload.routine_section : 'school';
+      // Postgres-backed (teacher_staff.routine_slots), published by an Admin/Cord in ccpc-teachers. The school,
+      // college or honours routine is chosen from the student's class; group and session come from the records.
+      let student = { class: payload.class_name, section: payload.section || '', group: payload.group, session: payload.session };
+      if (who?.role === 'student') student = (await ownClass()) || student;
+      if (!student.class) return NextResponse.json({ result: 'error', message: 'class_name required.' });
 
-      // Build every accepted spelling of the student's class+section — the
-      // routine mixes Roman numerals (VI, X), Arabic (6, 10) and English
-      // words (Six, Ten) across different grades, with or without a hyphen.
-      const romanMap = { '1':'I','2':'II','3':'III','4':'IV','5':'V','6':'VI','7':'VII','8':'VIII','9':'IX','10':'X' };
-      const englishMap = { '1':'one','2':'two','3':'three','4':'four','5':'five','6':'six','7':'seven','8':'eight','9':'nine','10':'ten' };
-      const arabicMap = Object.fromEntries(Object.entries(romanMap).map(([k,v]) => [v,k]));
-      const englishToArabic = Object.fromEntries(Object.entries(englishMap).map(([k,v]) => [v,k]));
-      const clean = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-
-      const possibleKeys = new Set([clean(`${class_name}-${section}`), clean(`${class_name}${section}`)]);
-      let arabicBase = null;
-      if (romanMap[class_name]) arabicBase = class_name;
-      else if (arabicMap[class_name.toUpperCase()]) arabicBase = arabicMap[class_name.toUpperCase()];
-      else if (englishToArabic[class_name.toLowerCase()]) arabicBase = englishToArabic[class_name.toLowerCase()];
-      if (arabicBase) {
-        [arabicBase, romanMap[arabicBase], englishMap[arabicBase]].forEach(fmt => {
-          if (fmt) { possibleKeys.add(clean(`${fmt}-${section}`)); possibleKeys.add(clean(`${fmt}${section}`)); }
-        });
-      }
-
-      const targetWeekday = weekday || WEEKDAY_NAMES[new Date().getDay()];
+      const targetWeekday = weekday || WEEKDAY_NAMES[new Date(Date.now() + 6 * 3600e3).getUTCDay()];
       const dayIdx = WEEKDAY_NAMES.findIndex(d => d.toLowerCase() === String(targetWeekday).toLowerCase());
-      const slotsRaw = await sb(
-        `routine_slots?section=eq.${encodeURIComponent(routineSection)}${dayIdx >= 0 ? `&day_of_week=eq.${dayIdx}` : ''}&select=*`,
-        'GET', null, { 'Accept-Profile': 'teacher_staff', 'Content-Profile': 'teacher_staff' }
-      );
-      const slots = (Array.isArray(slotsRaw) ? slotsRaw : []).filter(s => possibleKeys.has(clean(s.class_name)));
+      const { section, options, chosen, slots } = await _studentSlots(student, payload.pick, dayIdx);
 
       const teacherNameById = await _resolveTeacherNames(slots);
       const routine = { '1st': null, '2nd': null, '3rd': null, '4th/Jr': null, '4th/Sr': null, '5th': null, '6th': null, '7th': null };
@@ -3197,7 +3169,11 @@ export async function POST(req) {
       const lessonDate = _routineDate(payload.date, weekday);
       try { await _attachLessons(routine, slots, lessonDate, who); } catch (e) { /* the routine still shows without lessons */ }
 
-      return NextResponse.json({ result: 'success', routine, meta: { source: 'routine_slots', weekday: targetWeekday, date: lessonDate } });
+      // College and honours have one break period, not the school's junior and senior tiffin.
+      const shown = section === 'school' ? routine
+        : Object.fromEntries(Object.entries(routine).filter(([k]) => k !== '4th/Jr').map(([k, v]) => [k === '4th/Sr' ? '4th' : k, v]));
+
+      return NextResponse.json({ result: 'success', routine: shown, class_name: chosen, options, meta: { source: 'routine_slots', weekday: targetWeekday, date: lessonDate } });
     } catch (e) {
       return NextResponse.json({ result: 'error', message: 'Routine lookup failed: ' + e.message });
     }
