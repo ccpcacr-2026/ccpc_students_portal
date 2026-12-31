@@ -1876,7 +1876,18 @@
             }
         }
 
-        window.addEventListener('popstate', () => {
+        // Back on the first screen must not close the app: an extra history entry sits above the first one.
+        function _armExitGuard() {
+            if (window.innerWidth >= 992) return;
+            history.replaceState({ _base: true }, '');
+            history.pushState({ _exitGuard: true }, '');
+        }
+        if (!history.state) _armExitGuard();
+        // again at the first tap: a browser skips entries that were added before anyone touched the page
+        document.addEventListener('pointerup', _armExitGuard, { once: true, capture: true });
+
+        window.addEventListener('popstate', (e) => {
+            if (e.state && e.state._base && window.innerWidth < 992) history.pushState({ _exitGuard: true }, '');
             // A quiz open full-screen handles Back itself (js/quiz.js).
             if (document.querySelector('.cq-stage')) return;
             if (_modalBackStack.length) { _closeTrackedModal(_modalBackStack.pop()); return; }
@@ -9471,7 +9482,7 @@
     <script src="/js/challenge.js?v=2"></script>
     <script src="/js/shop.js?v=3"></script>
     <script src="/js/study.js?v=20"></script>
-    <script src="/js/daily-value.js?v=3" data-app="student" defer></script><script src="/js/page-name.js?v=1"></script>
+    <script src="/js/daily-value.js?v=4" data-app="student" defer></script><script src="/js/page-name.js?v=1"></script>
     <style>@media (max-width: 991px) { #gy-btn { bottom: calc(82px + env(safe-area-inset-bottom)) !important; } }</style>
     <script src="/js/gyany.js?v=7"></script>
     <script>

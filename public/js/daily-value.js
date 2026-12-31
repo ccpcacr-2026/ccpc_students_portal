@@ -31,7 +31,7 @@
   function css() {
     if (el('dvCss')) return;
     var st = document.createElement('style'); st.id = 'dvCss';
-    st.textContent = '#dvBar{display:flex;align-items:center;gap:8px;height:40px;padding:0 8px;background:#0f172a;color:#fff;flex:none;overflow:hidden;z-index:1045;font-family:inherit}'
+    st.textContent = '#dvBar{display:flex;align-items:center;gap:8px;height:40px;padding:0 8px;background:#0f172a;color:#fff;flex:none;overflow:hidden;z-index:30;font-family:inherit}'
       + '#dvBar.fixed{position:fixed;left:0;right:0;bottom:0}'
       + '#dvBtn{flex:none;border:0;border-radius:999px;background:#f59e0b;color:#111827;font-weight:900;font-size:11px;text-transform:uppercase;letter-spacing:.04em;padding:0 12px;height:30px;cursor:pointer;white-space:nowrap}'
       + '#dvTrack{flex:1;min-width:0;overflow:hidden;white-space:nowrap;border:0;background:none;color:#fff;font:inherit;font-size:13px;font-weight:700;text-align:left;height:40px;cursor:pointer;padding:0}'
@@ -56,11 +56,17 @@
       + '.dv-row{border:1px solid #e2e8f0;border-radius:14px;padding:10px 12px;margin-bottom:8px}.dv-row b{display:block;font-size:14px}.dv-acts{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}.dv-acts .dv-b{min-height:38px;font-size:12px}'
       + '.dv-lab{display:block;font-size:11px;font-weight:900;text-transform:uppercase;color:#475569;margin:10px 0 4px}'
       + '@media(max-width:767px){.dv-ov{padding:0;align-items:flex-end}.dv-card{border-radius:22px 22px 0 0;max-height:94vh}.dv-card.wide{height:100%;max-height:100%;border-radius:0}.dv-head h2{font-size:22px}}'
+      // a phone gets a slim strip that can be folded to a thin handle; it steps aside while typing
+      + '#dvHide,#dvOpen{display:none;border:0;background:none;color:#cbd5e1;font:inherit;font-weight:900;cursor:pointer}'
+      + '@media(max-width:767px){#dvBar{height:28px;gap:6px;padding:0 4px 0 6px}#dvBtn{height:20px;font-size:9px;padding:0 8px}#dvTrack{height:28px;font-size:11.5px}#dvHide{display:block;flex:none;width:34px;height:28px;font-size:13px}'
+      + '#dvBar.small{height:18px;padding:0}#dvOpen{display:block;width:100%;height:18px;font-size:10px}body.dv-on #gy-btn{margin-bottom:28px}body.dv-pad{padding-bottom:28px}body.dv-min #gy-btn{margin-bottom:18px}body.dv-pad.dv-min{padding-bottom:18px}html.kb-open #dvBar{display:none}}'
       + '@media print{#dvBar,.dv-ov{display:none!important}}';
     document.head.appendChild(st);
   }
 
-  function removeBar() { var b = el('dvBar'); if (b) b.remove(); document.body.classList.remove('dv-on', 'dv-pad'); }
+  function removeBar() { var b = el('dvBar'); if (b) b.remove(); document.body.classList.remove('dv-on', 'dv-pad', 'dv-min'); }
+  function small() { try { return !!value && phone() && localStorage.getItem('ccpc_value_small') === value.date; } catch (e) { return false; } }
+  function fold(yes) { try { if (yes) localStorage.setItem('ccpc_value_small', value.date); else localStorage.removeItem('ccpc_value_small'); } catch (e) {} drawBar(); }
   function drawBar() {
     if (!value && !(STAFF && manage)) { removeBar(); return; }
     css();
@@ -76,8 +82,17 @@
       var nav = el('bottom-nav-container'); bar.style.bottom = (nav ? nav.offsetHeight : 0) + 'px';
     }
     var label = value ? (value.upcoming ? 'Next value' : 'Today’s value') : 'Add values';
+    var min = small();
+    bar.classList.toggle('small', min); document.body.classList.toggle('dv-min', min);
+    if (min) {
+      bar.innerHTML = '<button type="button" id="dvOpen">★ ' + esc(label) + ' ▴</button>';
+      bar.style.borderTop = '2px solid ' + dayColour()[0];
+      el('dvOpen').onclick = function () { fold(false); };
+      return;
+    }
     var text = value ? [value.title_bn || value.title, value.title_bn && value.title !== value.title_bn ? value.title : '', (value.detail || '').replace(/\s+/g, ' ').trim()].filter(Boolean).join('  •  ') : 'No values in the list yet. Tap to add them.';
-    bar.innerHTML = '<button type="button" id="dvBtn">★ ' + esc(label) + '</button><button type="button" id="dvTrack" aria-label="' + esc(label + ': ' + text) + '"><span id="dvMove">' + esc(text) + '</span></button>';
+    bar.innerHTML = '<button type="button" id="dvBtn">★ ' + esc(label) + '</button><button type="button" id="dvTrack" aria-label="' + esc(label + ': ' + text) + '"><span id="dvMove">' + esc(text) + '</span></button>' + (value ? '<button type="button" id="dvHide" aria-label="Make this line smaller">▾</button>' : '');
+    if (value) el('dvHide').onclick = function () { fold(true); };
     // one steady speed whatever the length, and the first words already on screen at the start
     var whole = el('dvMove').offsetWidth || 1, seen = el('dvTrack').clientWidth * 0.75, secs = Math.max(12, whole / 60);
     el('dvMove').style.animationDuration = secs + 's';
