@@ -1,3 +1,4 @@
+import { present, previewOf, cleanAttachment, uploadAddress } from '../../../lib/chat-files.mjs';
 import { studentClassOf } from '../../../lib/exam-match.mjs';
 import { routineClassesFor, routineSectionOf } from '../../../lib/student-routine.mjs';
 import { NextResponse } from 'next/server';
@@ -1378,8 +1379,8 @@ export async function POST(req) {
     (Array.isArray(rows) ? rows : []).forEach(m => {
       const teacherId = m.sender_id === sid ? m.recipient_id : m.sender_id;
       if (!teacherId || teacherId.startsWith('student:')) return;
-      if (!seen.has(teacherId)) seen.set(teacherId, { teacher_id: teacherId, last_message: m.message, last_at: m.created_at, unread: 0 });
-      if (!m.is_read && m.recipient_id === sid) seen.get(teacherId).unread++;
+      if (!seen.has(teacherId)) seen.set(teacherId, { teacher_id: teacherId, last_message: previewOf(m), last_at: m.created_at, unread: 0 });
+      if (!m.is_read && !m.deleted_at && m.recipient_id === sid) seen.get(teacherId).unread++;
     });
     const teacherIds = [...seen.keys()];
     if (teacherIds.length) {
@@ -1407,15 +1408,22 @@ export async function POST(req) {
     // Mark the teacher's messages to this student read now that the student
     // has opened the thread — fire-and-forget, doesn't block the response.
     sb(`direct_messages?sender_id=eq.${encodeURIComponent(teacher_id)}&recipient_id=eq.${encodeURIComponent(sid)}&is_read=eq.false`, 'PATCH', { is_read: true }, { 'Accept-Profile': 'teacher_staff', 'Content-Profile': 'teacher_staff' }).catch(() => {});
-    return NextResponse.json({ result: 'success', messages: Array.isArray(rows) ? rows : [] });
+    return NextResponse.json({ result: 'success', messages: await present(rows) });
+  }
+
+  if (action === 'student_chat_upload_url') {
+    if (!payload.student_id) return NextResponse.json({ result: 'error', message: 'student_id required.' });
+    return NextResponse.json(await uploadAddress('student:' + payload.student_id, payload.file || {}));
   }
 
   if (action === 'send_student_message') {
     const { student_id, teacher_id, message } = payload;
     const text = String(message || '').trim();
-    if (!student_id || !teacher_id || !text) return NextResponse.json({ result: 'error', message: 'student_id, teacher_id, and message are required.' });
+    const file = cleanAttachment(payload.attachment, 'student:' + student_id);
+    if (payload.attachment && !file) return NextResponse.json({ result: 'error', message: 'The file did not upload properly. Please choose it again.' });
+    if (!student_id || !teacher_id || (!text && !file)) return NextResponse.json({ result: 'error', message: 'student_id, teacher_id, and message are required.' });
     const created = await sb('direct_messages', 'POST', {
-      sender_id: 'student:' + student_id, recipient_id: teacher_id, message: text,
+      sender_id: 'student:' + student_id, recipient_id: teacher_id, message: text, ...(file ? { attachment: file } : {}),
       is_read: false, created_at: new Date().toISOString(),
     }, { 'Accept-Profile': 'teacher_staff', 'Content-Profile': 'teacher_staff' });
     if (created?.error) return NextResponse.json({ result: 'error', message: created.error });

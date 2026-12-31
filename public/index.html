@@ -4250,12 +4250,13 @@
                         ${msgs.length ? msgs.map(m => {
                             const mine = m.sender_id === myId;
                             return `<div style="align-self:${mine ? 'flex-end' : 'flex-start'};max-width:75%;background:${mine ? 'var(--p-primary)' : 'rgba(0,0,0,0.05)'};color:${mine ? 'var(--p-surface)' : 'inherit'};padding:8px 12px;border-radius:14px">
-                                <div style="font-size:0.85rem;white-space:pre-wrap">${cantEsc(m.message || '')}</div>
+                                ${m.deleted ? '<div style="font-size:0.8rem;font-style:italic;opacity:0.75">🚫 This message was deleted</div>' : `${_msgFileHtml(m.attachment)}<div style="font-size:0.85rem;white-space:pre-wrap">${cantEsc(m.message || '')}</div>`}
                                 <div style="font-size:0.65rem;opacity:0.7;margin-top:2px">${new Date(m.created_at).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</div>
                             </div>`;
                         }).join('') : '<p class="text-center py-4" style="color:var(--p-ink-dim)">No messages yet</p>'}
                     </div>
                     <div class="d-flex gap-2 mt-3">
+                        <button class="btn" onclick="sendStudentFile()" aria-label="Send a file or picture" style="border-radius:14px;border:1px solid rgba(0,0,0,0.15);color:inherit;padding:0 14px"><i class="bi bi-paperclip"></i></button>
                         <input id="student-msg-input" type="text" class="form-control" placeholder="Type a message…" style="border-radius:14px" onkeydown="if(event.key==='Enter'){sendStudentMessage();}">
                         <button class="btn" onclick="sendStudentMessage()" style="border-radius:14px;background:var(--p-primary);color:var(--p-surface);border:none;padding:0 16px"><i class="bi bi-send-fill"></i></button>
                     </div>`;
@@ -4274,6 +4275,40 @@
                 openStudentMessageThread(_msgActiveTeacherId, teacherName);
             } catch (e) { alert('Could not send — please try again.'); }
             finally { input.disabled = false; }
+        }
+        // Files and pictures in messages (PDF, Office, text or image, under 10 MB).
+        const MSG_FILE_TYPES = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', pdf: 'application/pdf', txt: 'text/plain', csv: 'text/csv', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', ppt: 'application/vnd.ms-powerpoint', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' };
+        function _msgFileHtml(a) {
+            if (!a) return '';
+            if (!a.url) return `<div style="font-size:0.75rem;opacity:0.75">📎 ${cantEsc(a.name)} (not available)</div>`;
+            if (/^image\//.test(a.type)) return `<a href="${cantEsc(a.url)}" target="_blank" rel="noopener"><img src="${cantEsc(a.url)}" alt="${cantEsc(a.name)}" loading="lazy" style="display:block;max-width:100%;max-height:220px;border-radius:10px;margin-bottom:2px"></a>`;
+            return `<a href="${cantEsc(a.url + '&download=' + encodeURIComponent(a.name))}" target="_blank" rel="noopener" style="display:flex;gap:6px;align-items:center;min-height:36px;color:inherit;font-weight:800;font-size:0.8rem;word-break:break-all">📎 ${cantEsc(a.name)}</a>`;
+        }
+        function sendStudentFile() {
+            const teacherId = _msgActiveTeacherId;
+            if (!teacherId) return;
+            const picker = document.createElement('input');
+            picker.type = 'file';
+            picker.accept = Object.keys(MSG_FILE_TYPES).map(e => '.' + e).join(',') + ',image/*';
+            picker.onchange = async () => {
+                const file = picker.files[0];
+                if (!file || !confirm(`Send "${file.name}"?`)) return;
+                const type = file.type || MSG_FILE_TYPES[(file.name.split('.').pop() || '').toLowerCase()] || '';
+                if (file.size > 10 * 1024 * 1024) { alert('The file must be under 10 MB.'); return; }
+                const input = document.getElementById('student-msg-input');
+                try {
+                    const sid = cantSid();
+                    const r = await portalFetch('student_chat_upload_url', { student_id: sid, file: { type, size: file.size } });
+                    if (!r || r.result !== 'success') { alert((r && r.message) || 'Could not send the file.'); return; }
+                    const up = await fetch(r.url, { method: 'PUT', headers: { 'Content-Type': type }, body: file });
+                    if (!up.ok) throw new Error('upload');
+                    const sent = await portalFetch('send_student_message', { student_id: sid, teacher_id: teacherId, message: input ? input.value.trim() : '', attachment: { path: r.path, type, name: file.name, size: file.size } });
+                    if (!sent || sent.result !== 'success') { alert((sent && sent.message) || 'Could not send the file.'); return; }
+                    const name = document.querySelector('#student-msg-thread-view > div').textContent;
+                    openStudentMessageThread(teacherId, name);
+                } catch (e) { alert('Could not send the file. Please try again.'); }
+            };
+            picker.click();
         }
         async function openNewMessagePicker() {
             document.getElementById('student-msg-threads').style.display = 'none';
