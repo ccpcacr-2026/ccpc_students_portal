@@ -46,7 +46,7 @@
   function textbooks(myClass, spent) {
     if (typeof NCTB_BOOKS === 'undefined' || typeof window._tbGuessClass !== 'function') return [];
     const raw = String(myClass || '').trim();
-    if (!raw || /eleven|twelve|bba|nursery|kg|play|test/i.test(raw)) return [];
+    if (!raw || /bba|nursery|kg|play|test/i.test(raw)) return [];
     const key = window._tbGuessClass(raw);
     if (key === 'One' && !/^(class\s*)?(one|1|i)$/i.test(raw)) return [];
     return (NCTB_BOOKS[key] || []).flatMap(([name, bangla, english]) => [[name, 'বাংলা', bangla], [name, 'English', english]])
