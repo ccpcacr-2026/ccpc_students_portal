@@ -413,8 +413,9 @@ const actions = {
   // ── Writing a card ────────────────────────────────────────────────────────
 
   async card_form(student) {
-    const [me, lists] = await Promise.all([profileOf(student), rpc('card_form_lists', {})]);
-    return { my_class: me.class, ...lists };
+    const [me, lists, listed] = await Promise.all([profileOf(student), rpc('card_form_lists', {}),
+      sb('subject_names?uses=cs.{study}&select=name&order=name.asc', { headers: { 'Accept-Profile': 'teacher_staff' } })]);
+    return { my_class: me.class, ...lists, subjects: listed.map(s => s.name) };
   },
 
   async my_cards(student) {

@@ -376,10 +376,10 @@
   const whereFields = p => `
     <div class="sz-card">
       <label>Class<select name="class_name">${classOptions(p.class_name)}</select></label>
-      <label>Subject<input name="subject" list="sz-subject" value="${esc(p.subject)}" maxlength="120" autocomplete="off"></label>
+      <label>Subject<select name="subject"><option value="${esc(p.subject)}">${esc(p.subject || 'Choose a subject')}</option></select></label>
       <label>Chapter<input name="chapter" list="sz-chapter" value="${esc(p.chapter)}" maxlength="200" autocomplete="off"></label>
       <label>Topic<input name="topic" list="sz-topic" value="${esc(p.topic)}" maxlength="200" autocomplete="off"></label>
-      <datalist id="sz-subject"></datalist><datalist id="sz-chapter"></datalist><datalist id="sz-topic"></datalist>
+      <datalist id="sz-chapter"></datalist><datalist id="sz-topic"></datalist>
       <label>Teacher who will check it<input name="find" type="search" placeholder="Type a name or subject to search" autocomplete="off"></label>
       <select name="teacher_id" aria-label="Teacher">${teacherOptions('', p.teacher_id)}</select>
     </div>`;
@@ -496,14 +496,22 @@
     return [...new Set((bands.length ? bands : NCTB_BANDS).flatMap(b => b.subjects))];
   }
 
+  // The subject is chosen from the school's list: the class's own subjects first.
+  function fillSubjects(f) {
+    const now = f.subject.value, all = form.subjects || [], forClass = nctbSubjects(f.class_name.value).filter(n => !all.length || all.includes(n));
+    const rest = all.filter(n => !forClass.includes(n)), opt = n => `<option value="${esc(n)}" ${n === now ? 'selected' : ''}>${esc(n)}</option>`;
+    f.subject.innerHTML = `<option value="">Choose a subject</option>${now && !forClass.includes(now) && !rest.includes(now) ? opt(now) : ''}<optgroup label="Class ${esc(f.class_name.value)}">${forClass.map(opt).join('')}</optgroup>${rest.length ? `<optgroup label="All other subjects">${rest.map(opt).join('')}</optgroup>` : ''}`;
+  }
+
   function fillSuggestions(f) {
+    fillSubjects(f);
     const chosen = [f.class_name.value, f.subject.value.trim().toLowerCase(), f.chapter.value.trim().toLowerCase()];
     ['subject', 'chapter', 'topic'].forEach((name, i) => {
+      if (name === 'subject') return;
       const values = form.tags
         .filter(tag => tag.slice(0, i + 1).every((v, k) => (k === 0 ? v === chosen[0] : !chosen[k] || String(v).toLowerCase() === chosen[k])))
         .map(tag => tag[i + 1]);
-      const shown = name === 'subject' ? [...values, ...nctbSubjects(f.class_name.value)] : values;
-      makeBox.querySelector(`#sz-${name}`).innerHTML = [...new Map(shown.map(v => [String(v).trim().toLowerCase(), v])).values()].map(v => `<option value="${esc(v)}"></option>`).join('');
+      makeBox.querySelector(`#sz-${name}`).innerHTML = [...new Map(values.map(v => [String(v).trim().toLowerCase(), v])).values()].map(v => `<option value="${esc(v)}"></option>`).join('');
     });
   }
 
