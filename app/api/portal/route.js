@@ -943,14 +943,14 @@ async function canteenBestCounter() {
 function monthStartISO() { const d = new Date(); d.setDate(1); d.setHours(0, 0, 0, 0); return d.toISOString(); }
 function dayStartISO() { const d = new Date(); d.setHours(0, 0, 0, 0); return d.toISOString(); }
 
-// Counselling records are for staff only (see createDiaryEntry in ccpc-teachers).
-// Anything but a clear "no" keeps the entry hidden.
+// Returns true only when the diary entry does not exist; counselling entries
+// are visible to the named student/guardian so they can be notified and reply.
 async function _isStaffOnlyDiaryEntry(id) {
   const rows = await sb(
-    `student_diary_entries?id=eq.${encodeURIComponent(id)}&select=entry_type`,
+    `student_diary_entries?id=eq.${encodeURIComponent(id)}&select=id`,
     'GET', null, { 'Accept-Profile': 'teacher_staff', 'Content-Profile': 'teacher_staff' }
   );
-  return !Array.isArray(rows) || !rows.length || rows[0].entry_type === 'counselling';
+  return !Array.isArray(rows) || !rows.length;
 }
 
 export async function POST(req) {
@@ -1176,7 +1176,7 @@ export async function POST(req) {
     const { student_id, class: cls, section } = payload;
     if (!student_id || !cls) return NextResponse.json({ result: 'error', message: 'student_id and class required.' });
     const rows = await sb(
-      `student_diary_entries?audience->>class=eq.${encodeURIComponent(cls)}&entry_type=neq.counselling&order=created_at.desc&limit=100&select=id,entry_type,audience,subject,message,due_date,teacher_id,created_at,case_type`,
+      `student_diary_entries?audience->>class=eq.${encodeURIComponent(cls)}&order=created_at.desc&limit=100&select=id,entry_type,audience,subject,message,due_date,teacher_id,created_at,case_type`,
       'GET', null, { 'Accept-Profile': 'teacher_staff', 'Content-Profile': 'teacher_staff' }
     );
     if (rows?.error) return NextResponse.json({ result: 'error', message: rows.error });
