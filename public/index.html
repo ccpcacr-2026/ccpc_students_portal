@@ -5368,6 +5368,19 @@
         };
         const NCTB_CLASS_ORDER = ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine-Ten', 'Eleven', 'Twelve'];
         let _tbActiveClass = 'One';
+        let _tbSessions = { Eleven: '2026-27', Twelve: '2025-26' };
+        // The list an Admin last renewed in the teachers portal takes the place of the built-in one above.
+        fetch('/api/nctb-books').then(r => r.json()).then(s => {
+            if (!s || !s.books) return;
+            Object.keys(NCTB_BOOKS).forEach(k => { delete NCTB_BOOKS[k]; });
+            Object.assign(NCTB_BOOKS, s.books);
+            _tbSessions = s.sessions || {};
+            const y = document.getElementById('tbYear'), a = document.getElementById('tbSource');
+            if (y) y.textContent = _tbYear = s.year; else _tbYear = s.year;
+            if (a && s.source_url) a.href = s.source_url;
+            if (document.getElementById('tbSubjectList')) _tbSetClass(_tbActiveClass);
+        }).catch(() => {});
+        let _tbYear = 2027;
 
         // Best-effort match of whatever this student's own class field holds
         // (could be "6", "Six", "IX", "9", "9-10"...) to an NCTB_CLASS_ORDER
@@ -5402,7 +5415,7 @@
             const list = document.getElementById('tbSubjectList');
             if (!list) return;
             const subjects = NCTB_BOOKS[className] || [];
-            const session = { 'Eleven': 'Books for the 2026-27 session.', 'Twelve': 'Books for the 2025-26 session.' }[className];
+            const session = _tbSessions[className] ? `Books for the ${_tbSessions[className]} session.` : '';
             list.innerHTML = (session ? `<p class="col-12 small text-muted mb-1">${session} NCTB publishes only these books for higher secondary. The other subjects use approved books from private publishers.</p>` : '') + subjects.map(([name, bnUrl, enUrl]) => `
                 <div class="col-12 col-sm-6">
                     <div class="d-flex align-items-center justify-content-between gap-2 p-3 bg-white rounded-4 border">
@@ -5832,9 +5845,9 @@
                 textbooksPane.className = 'tab-pane ccpc-page'; textbooksPane.id = 'textbooks-content';
                 textbooksPane.innerHTML = `
                     <h2 class="ccpc-page-title">NCTB <em>Books</em></h2>
-                    <p class="ccpc-page-sub">Official NCTB 2027 books — each link opens the official PDF from NCTB.</p>
+                    <p class="ccpc-page-sub">Official NCTB <span id="tbYear">${_tbYear}</span> books — each link opens the official PDF from NCTB.</p>
                     <div class="d-flex flex-wrap gap-2 mb-3">
-                        <a href="https://nctb.gov.bd/pages/static-pages/6b0d1799bdc4549939958e81" target="_blank" rel="noopener" class="badge text-decoration-none bg-success-subtle text-success-emphasis border border-success-subtle px-3 py-2 fw-600">
+                        <a id="tbSource" href="https://nctb.gov.bd/pages/static-pages/6b0d1799bdc4549939958e81" target="_blank" rel="noopener" class="badge text-decoration-none bg-success-subtle text-success-emphasis border border-success-subtle px-3 py-2 fw-600">
                             <i class="bi bi-bank2 me-1"></i>NCTB — Browse Official Source Page
                         </a>
                         <a href="https://nctb.gov.bd/pages/publications" target="_blank" rel="noopener" class="badge text-decoration-none bg-success-subtle text-success-emphasis border border-success-subtle px-3 py-2 fw-600">
