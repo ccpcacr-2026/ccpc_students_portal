@@ -3756,9 +3756,15 @@
             const reg = await navigator.serviceWorker.getRegistration();
             return reg ? reg.pushManager.getSubscription() : null;
         }
+        // While alerts are on, only a small "Alerts on" button stays beside "Mark all read"; its menu holds the test and the off switch.
+        document.addEventListener('click', e => {
+            document.querySelectorAll('#pushChip details[open]').forEach(d => { if (!d.querySelector('summary').contains(e.target)) d.open = false; });
+        });
         async function _pushRender() {
             const box = document.getElementById('pushCard');
             if (!box) return;
+            const chip = document.getElementById('pushChip');
+            if (chip) chip.innerHTML = '';
             const card = (msg, buttons, tone) => `<div class="d-flex flex-wrap align-items-center gap-3 p-3 mt-3" style="border-radius:16px;border:1px solid ${tone || 'var(--p-line, #e2e8f0)'};background:var(--p-surface, #fff)">
                 <i class="bi bi-phone-fill" style="font-size:20px;color:var(--p-primary)"></i>
                 <div class="flex-grow-1" style="min-width:200px"><div class="fw-bold">Alerts on this phone</div><div class="small" style="color:var(--p-ink-dim)">${msg}</div></div>${buttons || ''}</div>`;
@@ -3770,8 +3776,10 @@
             else {
                 let on = false;
                 try { on = !!(await _pushThisPhone()) && Notification.permission === 'granted'; } catch (e) { on = false; }
+                if (on && chip) chip.innerHTML = `<details style="position:relative"><summary aria-label="Alerts are on for this device. Open to test or turn off." style="list-style:none;cursor:pointer;white-space:nowrap;border-radius:12px;border:1px solid #16a34a;color:#16a34a;padding:7px 12px;font-weight:800;font-size:0.75rem"><i class="bi bi-bell-fill me-1"></i>Alerts on</summary>
+                    <div style="position:absolute;right:0;top:calc(100% + 6px);width:240px;z-index:30;padding:12px;border-radius:16px;border:1px solid var(--p-line, #e2e8f0);background:var(--p-surface, #fff);box-shadow:0 12px 32px rgba(0,0,0,.18)"><div class="small mb-2" style="color:var(--p-ink-dim)">New notifications and messages reach this device even when the app is closed.</div><div class="d-flex gap-2">${btn('Send a test', '_pushTest')}${btn('Turn off', '_pushToggle')}</div></div></details>`;
                 box.innerHTML = on
-                    ? card('On. New notifications and messages will reach this phone even when the app is closed.', `<div class="d-flex gap-2">${btn('Send a test', '_pushTest')}${btn('Turn off', '_pushToggle')}</div>`)
+                    ? ''
                     : card('Get new notifications and messages on this phone, even when the app is closed.', btn('Turn on alerts', '_pushToggle', true));
             }
         }
@@ -5719,7 +5727,8 @@
                             <h2 class="ccpc-page-title">Your <em>Notifications</em></h2>
                             <p class="ccpc-page-sub">Diary entries, homework, and posts from your teachers.</p>
                         </div>
-                        <button class="btn btn-sm" onclick="markAllNotificationsRead()" style="border-radius:12px;background:var(--p-primary);color:var(--p-surface);border:none;padding:8px 14px;font-weight:800;font-size:0.75rem;white-space:nowrap">Mark all read</button>
+                        <div class="d-flex flex-wrap align-items-center justify-content-end gap-2"><div id="pushChip"></div>
+                        <button class="btn btn-sm" onclick="markAllNotificationsRead()" style="border-radius:12px;background:var(--p-primary);color:var(--p-surface);border:none;padding:8px 14px;font-weight:800;font-size:0.75rem;white-space:nowrap">Mark all read</button></div>
                     </div>
                     <div id="pushCard"></div>
                     <div id="notifications-list" class="mt-3"><p class="text-center py-5" style="color:var(--p-ink-dim)">Loading…</p></div>`;
