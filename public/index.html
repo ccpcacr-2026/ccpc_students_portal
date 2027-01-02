@@ -9567,6 +9567,6 @@
         // Gyany, the help chat: shown only while a student is signed in (the pass is read each time a question is sent)
         GYANY.start({ endpoint: '/api/help-chat', portal: 'students', lacking: function () { if (!document.querySelector('[data-tab-id="logout"]')) return []; return ['dashboard','quizzes','profile','schedule','attendance','announcements','notifications','my-results','student-diary','student-forum','student-messages','accounts','wallet','fees','canteen','stationary','teachers','bus-tracking','textbooks'].filter(function (k) { return !document.querySelector('[data-tab-id="' + k + '"]'); }); }, screen: { page: '[data-page-name]', menu: '#bottom-nav-container .nav-item-btn', menuHidden: true, tabs: '.hub-tab-btn', area: '.content-area' }, auth: function () { return window._quizToken ? { token: window._quizToken } : null; } });
     </script>
-<script src="/js/feed.js?v=22"></script>
+<script src="/js/feed.js?v=23"></script>
 </body>
 </html>

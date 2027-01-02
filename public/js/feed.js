@@ -256,6 +256,7 @@ span.cf-eye:hover{background:none}
 .cf-c.re{margin-left:42px}
 .cf-c .b{background:var(--soft);border-radius:16px;padding:7px 12px;min-width:0;overflow-wrap:anywhere;white-space:pre-wrap;font-size:14px}
 .cf-c .b b{display:block;font-size:13px;font-weight:600}
+.cf-c .cf-cp{flex:none;align-self:flex-start;border-radius:50%}.cf-c .cf-cn{display:block;text-align:left;max-width:100%}.cf-c .cf-cn:hover b,.cf-vrow .t button:hover b{text-decoration:underline}
 .cf-c .m{display:flex;gap:14px;padding:3px 12px 0;font-size:12px;color:var(--dim)}
 .cf-c .m button{font-weight:600 !important;min-height:26px}
 .cf-cin{display:flex;gap:8px;align-items:flex-end}
@@ -1151,7 +1152,7 @@ span.cf-eye:hover{background:none}
 
   // ── comments ───────────────────────────────────────────────────────────
   function commentHtml(c) {
-    return `<div class="cf-c${c.parent ? ' re' : ''}" data-c="${c.id}">${avatar(c.author, c.parent ? 28 : 34)}<div style="min-width:0"><div class="b"><b>${esc(c.author.name)}</b>${linkify(c.body, c.mentions)}</div>
+    return `<div class="cf-c${c.parent ? ' re' : ''}" data-c="${c.id}"><button type="button" class="cf-cp" data-person="${esc(c.author.id)}" aria-label="Open the profile of ${esc(c.author.name)}">${avatar(c.author, c.parent ? 28 : 34)}</button><div style="min-width:0"><div class="b"><button type="button" class="cf-cn" data-person="${esc(c.author.id)}"><b>${esc(c.author.name)}</b></button>${linkify(c.body, c.mentions)}</div>
       <div class="m"><span>${esc(ago(c.at))}</span>${boot.can.comment ? `<button type="button" data-do="reply" data-cid="${c.id}" data-name="${esc(c.author.name)}">Reply</button>` : ''}
       ${c.can_delete ? `<button type="button" data-do="uncomment" data-cid="${c.id}">Delete</button>` : ''}
       ${c.author.id !== boot.me.id ? `<button type="button" data-do="report-comment" data-cid="${c.id}">Report</button>` : ''}</div></div></div>`;
@@ -1181,14 +1182,16 @@ span.cf-eye:hover{background:none}
     const kinds = [...new Set(list.map(v => v.reaction))].sort((a, b) => list.filter(v => v.reaction === b).length - list.filter(v => v.reaction === a).length);
     return `<div class="cf-rxtabs"><button type="button" class="on" data-rk="">All ${list.length}</button>${kinds.map(k => `<button type="button" data-rk="${k}" title="${esc(rx(k)[1])}">${rx(k)[0]} ${list.filter(v => v.reaction === k).length}</button>`).join('')}</div><div class="cf-rxlist"></div>`;
   }
-  function reactorsWire(box, list, after) {
+  function reactorsWire(box, list, after, close) {
     const rows = box.querySelector('.cf-rxlist');
     const paint = kind => {
       const show = list.filter(v => !kind || v.reaction === kind);
-      rows.innerHTML = show.map(v => `<div class="cf-vrow">${avatar(v, 36)}<div class="t"><b>${esc(v.name)}</b><small>${esc(v.sub)}</small></div><span class="e" title="${esc(rx(v.reaction)[1])}">${esc(rx(v.reaction)[0])}</span></div>`).join('');
+      rows.innerHTML = show.map(v => `<div class="cf-vrow">${v.id ? `<button type="button" data-rperson="${esc(v.id)}" aria-label="Open the profile of ${esc(v.name)}">${avatar(v, 36)}</button><div class="t"><button type="button" data-rperson="${esc(v.id)}" style="text-align:left"><b>${esc(v.name)}</b></button>` : `${avatar(v, 36)}<div class="t"><b>${esc(v.name)}</b>`}<small>${esc(v.sub)}</small></div><span class="e" title="${esc(rx(v.reaction)[1])}">${esc(rx(v.reaction)[0])}</span></div>`).join('');
       if (after) after();
     };
     box.addEventListener('click', e => {
+      const who = e.target.closest('[data-rperson]');
+      if (who) { close(); if (!openOwn(who.dataset.rperson)) go_('user', who.dataset.rperson); return; }
       const b = e.target.closest('[data-rk]');
       if (!b) return;
       box.querySelectorAll('[data-rk]').forEach(x => x.classList.toggle('on', x === b));
@@ -1205,7 +1208,7 @@ span.cf-eye:hover{background:none}
         const list = (await call('reactors', { id })).reactors;
         if (!list.length) { box.innerHTML = '<div class="cf-note" style="padding:0">No reactions yet.</div>'; return; }
         box.innerHTML = reactorsHtml(list);
-        reactorsWire(box, list);
+        reactorsWire(box, list, null, () => o.remove());
       } catch (e) { box.innerHTML = `<div class="cf-err">${esc(e.message)}</div>`; }
       return;
     }
@@ -1226,7 +1229,7 @@ span.cf-eye:hover{background:none}
       if (rxPop !== pop) return;
       if (!list.length) { pop.innerHTML = '<div class="cf-note" style="padding:12px">No reactions yet.</div>'; place(); return; }
       pop.innerHTML = reactorsHtml(list);
-      reactorsWire(pop, list, place);
+      reactorsWire(pop, list, place, closeReactors);
       place();
     } catch (e) { if (rxPop === pop) { pop.innerHTML = `<div class="cf-err" style="padding:12px">${esc(e.message)}</div>`; place(); } }
   }
