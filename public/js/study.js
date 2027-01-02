@@ -405,8 +405,55 @@
     });
   }
 
+  // Smart floating tutorial button (only shown in Study Zone, hides on reset or active quiz).
+  const TUT_VID = 'yUOAgPEYRUk';
+  const TUT_URL = `https://youtu.be/${TUT_VID}`;
+  let tutDismissed = false;
+
+  function openTutModal() {
+    document.getElementById('ccpc-study-tut-modal')?.remove();
+    const wrap = document.createElement('div');
+    wrap.id = 'ccpc-study-tut-modal';
+    wrap.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,0.65);display:flex;align-items:center;justify-content:center;padding:16px;';
+    wrap.innerHTML = `<div style="background:#fff;border-radius:20px;max-width:780px;width:100%;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,0.35);">
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid #e2e8f0;">
+        <strong style="font-size:15px;color:#0f172a;">Study Zone Video Tutorial (Bangla)</strong>
+        <button type="button" data-close style="background:none;border:0;font-size:20px;cursor:pointer;color:#64748b;line-height:1;">×</button>
+      </div>
+      <div style="padding:16px;">
+        <div style="position:relative;width:100%;padding-top:56.25%;background:#020617;border-radius:14px;overflow:hidden;">
+          <iframe style="position:absolute;inset:0;width:100%;height:100%;border:0;" src="https://www.youtube-nocookie.com/embed/${TUT_VID}?rel=0" title="CCPC Study Zone Tutorial" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
+        </div>
+        <div style="display:flex;justify-content:flex-end;margin-top:12px;">
+          <a href="${TUT_URL}" target="_blank" rel="noopener" style="padding:8px 14px;border-radius:10px;background:#dc2626;color:#fff;font-size:12px;font-weight:700;text-decoration:none;">Open on YouTube</a>
+        </div>
+      </div>
+    </div>`;
+    wrap.addEventListener('click', e => { if (e.target === wrap || e.target.closest('[data-close]')) wrap.remove(); });
+    document.body.appendChild(wrap);
+  }
+
+  function syncTutFab() {
+    let fab = document.getElementById('ccpc-study-tut-fab');
+    const tab = document.getElementById('tab-quizzes');
+    const active = Boolean(pane && tab && !tab.classList.contains('hidden') && !tutDismissed);
+    if (!active) { if (fab) fab.style.display = 'none'; return; }
+    if (!fab) {
+      fab = document.createElement('div');
+      fab.id = 'ccpc-study-tut-fab';
+      fab.style.cssText = 'position:fixed;bottom:84px;right:18px;z-index:42;display:flex;align-items:center;gap:4px;background:rgba(15,23,42,0.92);color:#fff;border:1.5px solid rgba(56,189,248,0.65);border-radius:999px;padding:6px 10px 6px 12px;box-shadow:0 8px 24px rgba(15,23,42,0.28);';
+      fab.innerHTML = `<button type="button" data-tut-open style="display:inline-flex;align-items:center;gap:6px;background:none;border:0;color:#fff;font-size:12px;font-weight:700;cursor:pointer;padding:2px 4px;"><span style="display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:999px;background:#ef4444;font-size:10px;">▶</span><span>Tutorial</span></button><button type="button" data-tut-hide aria-label="Hide tutorial button" style="background:none;border:0;color:#94a3b8;font-size:14px;line-height:1;cursor:pointer;padding:2px 4px;">×</button>`;
+      fab.querySelector('[data-tut-open]').addEventListener('click', openTutModal);
+      fab.querySelector('[data-tut-hide]').addEventListener('click', () => { tutDismissed = true; fab.style.display = 'none'; });
+      document.body.appendChild(fab);
+    }
+    fab.style.display = 'flex';
+  }
+
   // Signing out or switching account.
   function reset() {
+    document.getElementById('ccpc-study-tut-fab')?.remove();
+    document.getElementById('ccpc-study-tut-modal')?.remove();
     if (window.CCPCCards) window.CCPCCards.reset();
     if (window.CCPCLibrary) window.CCPCLibrary.reset();
     if (window.CCPCShop) window.CCPCShop.reset();
@@ -419,6 +466,16 @@
     period = 'all';
     wing = 'School';
     seq++;
+  }
+
+  if (typeof MutationObserver !== 'undefined') {
+    const startObs = () => {
+      const tab = document.getElementById('tab-quizzes');
+      if (tab) new MutationObserver(syncTutFab).observe(tab, { attributes: true, attributeFilter: ['class'], childList: true });
+      syncTutFab();
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', startObs);
+    else startObs();
   }
 
   window.CCPCStudy = { mount, reset };
