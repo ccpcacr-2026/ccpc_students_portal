@@ -406,11 +406,11 @@
     students: {
       title: 'Hi, I am Gyany! 👋',
       text: 'I am your helper for this portal. Ask me how to see your routine, results, attendance or diary, or where to find anything. I explain the steps in simple words, in English or Bangla. Tap the round button any time.',
-      asks: ['How do I see my attendance?', 'Where do I find my results?', 'What is the Rewards Shop?'],
+      asks: ['How do I see my attendance?', 'What is my result?', 'What is the Rewards Shop?'],
     },
     teachers: {
       title: 'Meet Gyany, your help assistant',
-      text: 'Ask me how to find a screen or complete a task in the portal: attendance, routine, lesson plans, payslips, announcements and more. I only explain the steps; I cannot see your records or change anything. English or Bangla both work. The round button is always here.',
+      text: 'Ask me how to find a screen or complete a task in the portal: attendance, routine, lesson plans, payslips, announcements and more. I can also show exam results: ask for a student by name, ID or class and roll, if they are your student. I cannot change anything. English or Bangla both work. The round button is always here.',
       asks: ['How do I record attendance?', 'Where do I see my payslip?', 'How do I create a quiz?'],
     },
   };
